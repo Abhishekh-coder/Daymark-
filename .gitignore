@@ -1,0 +1,39 @@
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Local environment & signing secrets (never commit)
+local.properties
+keystore.properties
+signing.properties
+secrets.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+*.secret
+*.secrets
+google-services.json
+
+# IDE & OS files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Generated build, release & user export artifacts (publish APKs via GitHub Releases)
+*.apk
+*.aab
+*.apks
+*.daymark
+*.csv
+release-artifacts/
+
+# Uncompiled local design prototypes (kept locally, excluded from public repo)
+stitch_offline_productivity_app/

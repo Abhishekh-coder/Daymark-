@@ -1,0 +1,264 @@
+package com.daymark.app.presentation.navigation
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.daymark.app.presentation.screens.addtask.AddTaskScreen
+import com.daymark.app.presentation.screens.addtask.AddTaskViewModel
+import com.daymark.app.presentation.screens.appearance.AppearanceSettingsScreen
+import com.daymark.app.presentation.screens.archive.TaskArchiveScreen
+import com.daymark.app.presentation.screens.archive.TaskArchiveViewModel
+import com.daymark.app.presentation.screens.backup.DataManagementScreen
+import com.daymark.app.presentation.screens.backup.DataManagementViewModel
+import com.daymark.app.presentation.screens.dashboard.DashboardScreen
+import com.daymark.app.presentation.screens.dashboard.DashboardViewModel
+import com.daymark.app.presentation.screens.edittask.EditTaskScreen
+import com.daymark.app.presentation.screens.edittask.EditTaskViewModel
+import com.daymark.app.presentation.screens.notifications.NotificationSettingsScreen
+import com.daymark.app.presentation.screens.notifications.NotificationSettingsViewModel
+import com.daymark.app.presentation.screens.profile.PersonalProfileScreen
+import com.daymark.app.presentation.screens.profile.PersonalProfileViewModel
+import com.daymark.app.presentation.screens.progress.DailyProgressScreen
+import com.daymark.app.presentation.screens.progress.DailyProgressViewModel
+import com.daymark.app.presentation.screens.settings.SettingsScreen
+import com.daymark.app.presentation.screens.settings.SettingsViewModel
+import com.daymark.app.presentation.screens.tracking.StrictTrackingScreen
+import com.daymark.app.presentation.screens.tracking.StrictTrackingViewModel
+import com.daymark.app.presentation.screens.upcoming.UpcomingTasksScreen
+import com.daymark.app.presentation.screens.upcoming.UpcomingViewModel
+import com.daymark.app.presentation.theme.AppThemeViewModel
+
+@Composable
+fun DaymarkNavHostApp(
+    themeViewModel: AppThemeViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute in DaymarkRoute.bottomBarRoutes
+
+    val dashboardViewModel: DashboardViewModel = hiltViewModel()
+    val selectedTheme by themeViewModel.themeMode.collectAsStateWithLifecycle()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dashboardViewModel.refreshTimeClassification()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        bottomBar = {
+            if (showBottomBar) {
+                DaymarkBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { targetRoute ->
+                        navController.navigate(targetRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+        },
+    ) { innerPadding ->
+        val reducedMotion = com.daymark.app.presentation.motion.LocalReducedMotion.current
+        var playDashboardEntrance by androidx.compose.runtime.saveable.rememberSaveable {
+            androidx.compose.runtime.mutableStateOf(true)
+        }
+        NavHost(
+            navController = navController,
+            startDestination = DaymarkRoute.Dashboard.route,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            enterTransition = {
+                val tabDir = com.daymark.app.presentation.motion.DaymarkNavigationMotion.tabDirection(
+                    fromRoute = initialState.destination.route,
+                    toRoute = targetState.destination.route,
+                )
+                if (tabDir != 0) {
+                    com.daymark.app.presentation.motion.DaymarkNavigationMotion.tabEnter(tabDir, reducedMotion)
+                } else {
+                    com.daymark.app.presentation.motion.DaymarkNavigationMotion.detailPushEnter(reducedMotion)
+                }
+            },
+            exitTransition = {
+                val tabDir = com.daymark.app.presentation.motion.DaymarkNavigationMotion.tabDirection(
+                    fromRoute = initialState.destination.route,
+                    toRoute = targetState.destination.route,
+                )
+                if (tabDir != 0) {
+                    com.daymark.app.presentation.motion.DaymarkNavigationMotion.tabExit(tabDir, reducedMotion)
+                } else {
+                    com.daymark.app.presentation.motion.DaymarkNavigationMotion.detailPushExit(reducedMotion)
+                }
+            },
+            popEnterTransition = {
+                com.daymark.app.presentation.motion.DaymarkNavigationMotion.detailPopEnter(reducedMotion)
+            },
+            popExitTransition = {
+                com.daymark.app.presentation.motion.DaymarkNavigationMotion.detailPopExit(reducedMotion)
+            },
+        ) {
+            composable(DaymarkRoute.Dashboard.route) {
+                DashboardScreen(
+                    viewModel = dashboardViewModel,
+                    onNavigateToUpcoming = { navController.navigate(DaymarkRoute.Upcoming.route) },
+                    onNavigateToProfile = { navController.navigate(DaymarkRoute.PersonalProfile.route) },
+                    onNavigateToEditTask = { taskId ->
+                        navController.navigate(DaymarkRoute.EditTask.createRoute(taskId))
+                    },
+                    playInitialEntrance = playDashboardEntrance,
+                    onInitialEntrancePlayed = { playDashboardEntrance = false },
+                )
+            }
+
+            composable(DaymarkRoute.AddTask.route) {
+                val addTaskViewModel: AddTaskViewModel = hiltViewModel()
+                AddTaskScreen(
+                    viewModel = addTaskViewModel,
+                    onCancel = {
+                        navController.navigate(DaymarkRoute.Dashboard.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
+                    },
+                    onTaskSaved = {
+                        navController.navigate(DaymarkRoute.Dashboard.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(
+                route = DaymarkRoute.EditTask.route,
+                arguments = listOf(navArgument("taskId") { type = NavType.StringType }),
+            ) {
+                val editViewModel: EditTaskViewModel = hiltViewModel()
+                EditTaskScreen(
+                    viewModel = editViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.Upcoming.route) {
+                val upcomingViewModel: UpcomingViewModel = hiltViewModel()
+                UpcomingTasksScreen(
+                    viewModel = upcomingViewModel,
+                    onBackToToday = {
+                        navController.popBackStack(
+                            route = DaymarkRoute.Dashboard.route,
+                            inclusive = false,
+                        )
+                    },
+                    onEditTask = { taskId ->
+                        navController.navigate(DaymarkRoute.EditTask.createRoute(taskId))
+                    },
+                )
+            }
+
+            composable(DaymarkRoute.Settings.route) {
+                val settingsViewModel: SettingsViewModel = hiltViewModel()
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onOpenProfile = { navController.navigate(DaymarkRoute.PersonalProfile.route) },
+                    onOpenDailyProgress = { navController.navigate(DaymarkRoute.DailyProgress.route) },
+                    onOpenStrictTracking = { navController.navigate(DaymarkRoute.StrictTracking.route) },
+                    onOpenTaskArchive = { navController.navigate(DaymarkRoute.TaskArchive.route) },
+                    onOpenAppearance = { navController.navigate(DaymarkRoute.AppearanceSettings.route) },
+                    onOpenNotifications = { navController.navigate(DaymarkRoute.NotificationSettings.route) },
+                    onOpenDataManagement = { navController.navigate(DaymarkRoute.DataManagement.route) },
+                )
+            }
+
+            composable(DaymarkRoute.DailyProgress.route) {
+                val progressViewModel: DailyProgressViewModel = hiltViewModel()
+                DailyProgressScreen(
+                    viewModel = progressViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.StrictTracking.route) {
+                val trackingViewModel: StrictTrackingViewModel = hiltViewModel()
+                StrictTrackingScreen(
+                    viewModel = trackingViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.TaskArchive.route) {
+                val archiveViewModel: TaskArchiveViewModel = hiltViewModel()
+                TaskArchiveScreen(
+                    viewModel = archiveViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.AppearanceSettings.route) {
+                AppearanceSettingsScreen(
+                    selectedTheme = selectedTheme,
+                    onSelectTheme = themeViewModel::setThemeMode,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.NotificationSettings.route) {
+                val notificationViewModel: NotificationSettingsViewModel = hiltViewModel()
+                NotificationSettingsScreen(
+                    viewModel = notificationViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.DataManagement.route) {
+                val dataManagementViewModel: DataManagementViewModel = hiltViewModel()
+                DataManagementScreen(
+                    viewModel = dataManagementViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.PersonalProfile.route) {
+                val profileViewModel: PersonalProfileViewModel = hiltViewModel()
+                PersonalProfileScreen(
+                    viewModel = profileViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}

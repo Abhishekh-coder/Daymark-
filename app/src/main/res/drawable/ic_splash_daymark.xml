@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Brand mark centered within Android 12+ splash safe circle (inner 66% / 72dp diameter) -->
+    <path
+        android:fillColor="#0037B0"
+        android:pathData="M34,24h40a10,10 0,0 1,10 10v40a10,10 0,0 1,-10 10h-40a10,10 0,0 1,-10 -10v-40a10,10 0,0 1,10 -10z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48.4,66.2L37.8,55.6l3.6,-3.6l7.0,7.0l18.2,-18.2l3.6,3.6L48.4,66.2z" />
+</vector>

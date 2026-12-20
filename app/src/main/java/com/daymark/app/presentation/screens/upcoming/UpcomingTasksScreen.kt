@@ -1,0 +1,413 @@
+package com.daymark.app.presentation.screens.upcoming
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daymark.app.presentation.components.DaymarkSectionCard
+import com.daymark.app.presentation.components.DaymarkSubScreenHeader
+import com.daymark.app.presentation.components.DeleteConfirmModalHost
+import com.daymark.app.presentation.components.RecurringDeleteConfirmModalHost
+import com.daymark.app.presentation.components.RescheduleTaskModalHost
+import com.daymark.app.presentation.components.TaskActionsModalHost
+import com.daymark.app.presentation.components.TaskCard
+import com.daymark.app.presentation.motion.DaymarkExpandableSection
+import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.LocalReducedMotion
+import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkSpacing
+import java.time.format.DateTimeFormatter
+
+private val UpcomingChildDateFmt = DateTimeFormatter.ofPattern("EEE, MMM d")
+private val UpcomingChildTimeFmt = DateTimeFormatter.ofPattern("HH:mm")
+
+@Composable
+fun UpcomingTasksScreen(
+    viewModel: UpcomingViewModel,
+    onBackToToday: () -> Unit,
+    onEditTask: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var actionsTaskId by remember { mutableStateOf<String?>(null) }
+    var rescheduleTaskId by remember { mutableStateOf<String?>(null) }
+    var deleteTaskId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(state.lastCompletedTaskId, state.lastCompletedTaskTitle) {
+        val completedId = state.lastCompletedTaskId
+        val completedTitle = state.lastCompletedTaskTitle
+        if (completedId != null && completedTitle != null) {
+            val result = snackbarHostState.showSnackbar(
+                message = "Completed: $completedTitle",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.undoCompletion(completedId)
+            } else {
+                viewModel.dismissSnackbar()
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            DaymarkSubScreenHeader(
+                title = "Upcoming Tasks",
+                subtitle = "Future-dated schedule",
+                onBackClick = onBackToToday,
+            )
+
+            val reducedMotion = LocalReducedMotion.current
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    horizontal = DaymarkSpacing.GutterMd,
+                    vertical = DaymarkSpacing.GutterMd,
+                ),
+                verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+            ) {
+                item(key = "upcoming-filter-row") {
+                    val todayChipInteraction = remember { MutableInteractionSource() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .daymarkPressFeedback(
+                                    interactionSource = todayChipInteraction,
+                                    pressedScale = DaymarkMotionTokens.BUTTON_PRESS_SCALE,
+                                )
+                                .clickable(
+                                    interactionSource = todayChipInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = onBackToToday,
+                                ),
+                        ) {
+                            Text(
+                                text = "Today",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = "Upcoming",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (state.groups.isEmpty()) {
+                    item(key = "upcoming-empty") {
+                        DaymarkSectionCard {
+                            Text(
+                                text = "No upcoming tasks scheduled",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Future-dated tasks will appear here grouped by due date.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    state.groups.forEach { group ->
+                        item(key = "header-${group.date}") {
+                            Text(
+                                text = group.headerLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                ),
+                            )
+                        }
+                        items(group.entries, key = { it.stableKey }) { entry ->
+                            when (entry) {
+                                is UpcomingEntry.SingleTask -> {
+                                    val task = entry.task
+                                    TaskCard(
+                                        task = task,
+                                        isOverdue = false,
+                                        onToggleComplete = { viewModel.completeTask(task.id) },
+                                        onCardClick = { onEditTask(task.id) },
+                                        onMenuClick = { actionsTaskId = task.id },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                            placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                            fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                        ),
+                                    )
+                                }
+                                is UpcomingEntry.RecurringSeriesGroup -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                                placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                                fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                            ),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        TaskCard(
+                                            task = entry.nextOccurrence,
+                                            isOverdue = false,
+                                            onToggleComplete = { viewModel.completeTask(entry.nextOccurrence.id) },
+                                            onCardClick = { onEditTask(entry.nextOccurrence.id) },
+                                            onMenuClick = { actionsTaskId = entry.nextOccurrence.id },
+                                        )
+
+                                        if (entry.additionalCount > 0) {
+                                            val toggleInteraction = remember { MutableInteractionSource() }
+                                            val toggleLabel = if (entry.isExpanded) {
+                                                "Hide upcoming"
+                                            } else {
+                                                "Show ${entry.additionalCount} more"
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp)
+                                                    .daymarkPressFeedback(
+                                                        interactionSource = toggleInteraction,
+                                                        pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
+                                                    )
+                                                    .clickable(
+                                                        interactionSource = toggleInteraction,
+                                                        indication = LocalIndication.current,
+                                                    ) { viewModel.toggleSeriesExpanded(entry.seriesId) }
+                                                    .semantics {
+                                                        contentDescription = "$toggleLabel occurrences for ${entry.nextOccurrence.title}"
+                                                    },
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        modifier = Modifier.weight(1f),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Repeat,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                        Text(
+                                                            text = "${entry.frequencyLabel} · $toggleLabel",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                    }
+                                                    Icon(
+                                                        imageVector = if (entry.isExpanded) {
+                                                            Icons.Outlined.ExpandLess
+                                                        } else {
+                                                            Icons.Outlined.ExpandMore
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            }
+
+                                            DaymarkExpandableSection(expanded = entry.isExpanded) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 12.dp),
+                                                ) {
+                                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                                        entry.additionalOccurrences.forEachIndexed { idx, occ ->
+                                                            val timeText = occ.dueTime?.format(UpcomingChildTimeFmt) ?: "All-day"
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .clickable { onEditTask(occ.id) }
+                                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                            ) {
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(
+                                                                        text = occ.dueDate.format(UpcomingChildDateFmt),
+                                                                        style = MaterialTheme.typography.bodyMedium,
+                                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                                    )
+                                                                    Text(
+                                                                        text = timeText,
+                                                                        style = DaymarkMonoTextStyle,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    )
+                                                                }
+                                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                    Text(
+                                                                        text = "Done",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = MaterialTheme.colorScheme.primary,
+                                                                        modifier = Modifier
+                                                                            .clickable { viewModel.completeTask(occ.id) }
+                                                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                                    )
+                                                                    Text(
+                                                                        text = "Actions",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        modifier = Modifier
+                                                                            .clickable { actionsTaskId = occ.id }
+                                                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                                    )
+                                                                }
+                                                            }
+                                                            if (idx < entry.additionalOccurrences.lastIndex) {
+                                                                HorizontalDivider(
+                                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    TaskActionsModalHost(
+        task = actionsTaskId?.let { state.findTaskById(it) },
+        onDismiss = { actionsTaskId = null },
+        onMarkComplete = { task ->
+            actionsTaskId = null
+            viewModel.completeTask(task.id)
+        },
+        onEdit = { task ->
+            actionsTaskId = null
+            onEditTask(task.id)
+        },
+        onReschedule = { task ->
+            actionsTaskId = null
+            rescheduleTaskId = task.id
+        },
+        onArchive = { task ->
+            actionsTaskId = null
+            viewModel.archiveTask(task.id)
+        },
+        onDelete = { task ->
+            actionsTaskId = null
+            deleteTaskId = task.id
+        },
+    )
+
+    RescheduleTaskModalHost(
+        targetState = rescheduleTaskId?.let { state.findTaskById(it) },
+        taskTitle = { it.title },
+        onDismiss = { rescheduleTaskId = null },
+        onPresetSelected = { task, preset ->
+            rescheduleTaskId = null
+            viewModel.rescheduleTask(task.id, preset)
+        },
+    )
+
+    val pendingDeleteTask = deleteTaskId?.let { state.findTaskById(it) }
+    DeleteConfirmModalHost(
+        targetState = pendingDeleteTask?.takeIf { !it.isRecurringOccurrence },
+        title = "Delete task permanently?",
+        message = { "This task will be removed from your local database and cannot be recovered." },
+        onDismiss = { deleteTaskId = null },
+        onConfirm = { task ->
+            deleteTaskId = null
+            viewModel.deleteTask(task.id)
+        },
+    )
+
+    RecurringDeleteConfirmModalHost(
+        targetState = pendingDeleteTask?.takeIf { it.isRecurringOccurrence },
+        taskTitle = { it.title },
+        onDismiss = { deleteTaskId = null },
+        onConfirmScope = { task, scope ->
+            deleteTaskId = null
+            viewModel.deleteRecurringTask(task.id, scope)
+        },
+    )
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="daymark_splash_surface_light">#F5F6F8</color>
+    <color name="daymark_splash_surface_dark">#11131B</color>
+    <color name="daymark_brand_blue">#0037B0</color>
+</resources>

@@ -1,0 +1,621 @@
+package com.daymark.app.presentation.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.daymark.app.domain.model.EisenhowerPriority
+import com.daymark.app.domain.model.TaskItem
+import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.LocalReducedMotion
+import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
+import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.theme.LocalDaymarkColors
+import java.time.format.DateTimeFormatter
+
+private val CardDateFormatter = DateTimeFormatter.ofPattern("MMM d")
+private val CardTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val TaskCardShape = RoundedCornerShape(16.dp)
+
+@Immutable
+data class DashboardTaskCardModel(
+    val id: String,
+    val title: String,
+    val priority: EisenhowerPriority,
+    val dueDateTimeLabel: String,
+    val isRecurringOccurrence: Boolean,
+    val completedAtSubtitle: String? = null,
+    val completedLate: Boolean = false,
+)
+
+@Composable
+fun DailyProgressSummaryCard(
+    scheduledTodayCount: Int,
+    completedTodayCount: Int,
+    pendingTodayCount: Int,
+    overdueCount: Int,
+    completionPercent: Int,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalDaymarkColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val targetFraction = (completionPercent.coerceIn(0, 100)) / 100f
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
+        label = "dailyProgressBar",
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(DaymarkSpacing.GutterMd),
+            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Daily Progress",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Today's scheduled completion (excludes overdue)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AnimatedContent(
+                    targetState = completionPercent,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            androidx.compose.animation.EnterTransition.None togetherWith
+                                androidx.compose.animation.ExitTransition.None
+                        } else {
+                            (fadeIn(DaymarkMotionTokens.specSmall(false)) +
+                                slideInVertically(DaymarkMotionTokens.specSmall(false)) { it / 3 }) togetherWith
+                                (fadeOut(DaymarkMotionTokens.specMicro(false)) +
+                                    slideOutVertically(DaymarkMotionTokens.specMicro(false)) { -it / 3 })
+                        }
+                    },
+                    label = "dailyPercentCount",
+                ) { pct ->
+                    Text(
+                        text = "$pct%",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                SummaryStatColumn(
+                    label = "Scheduled",
+                    value = scheduledTodayCount.toString(),
+                    valueColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryStatColumn(
+                    label = "Completed",
+                    value = completedTodayCount.toString(),
+                    valueColor = semantic.success,
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryStatColumn(
+                    label = "Pending",
+                    value = pendingTodayCount.toString(),
+                    valueColor = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryStatColumn(
+                    label = "Overdue",
+                    value = overdueCount.toString(),
+                    valueColor = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatColumn(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        AnimatedContent(
+            targetState = value,
+            transitionSpec = {
+                if (reducedMotion) {
+                    androidx.compose.animation.EnterTransition.None togetherWith
+                        androidx.compose.animation.ExitTransition.None
+                } else {
+                    fadeIn(DaymarkMotionTokens.specSmall(false)) togetherWith
+                        fadeOut(DaymarkMotionTokens.specMicro(false))
+                }
+            },
+            label = "summaryStat_$label",
+        ) { display ->
+            Text(
+                text = display,
+                style = MaterialTheme.typography.titleMedium,
+                color = valueColor,
+            )
+        }
+    }
+}
+
+@Composable
+fun TaskCard(
+    task: TaskItem,
+    isOverdue: Boolean,
+    onToggleComplete: () -> Unit,
+    onCardClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dueLabel = remember(task.dueDate, task.dueTime) {
+        val dateStr = task.dueDate.format(CardDateFormatter)
+        val timeStr = task.dueTime?.let { " · ${it.format(CardTimeFormatter)}" } ?: " · No time"
+        "$dateStr$timeStr"
+    }
+    TaskCardContent(
+        title = task.title,
+        priority = task.priority,
+        dueDateTimeLabel = dueLabel,
+        isRecurringOccurrence = task.isRecurringOccurrence,
+        isOverdue = isOverdue,
+        onToggleComplete = onToggleComplete,
+        onCardClick = onCardClick,
+        onMenuClick = onMenuClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun DashboardTaskCard(
+    card: DashboardTaskCardModel,
+    isOverdue: Boolean,
+    onToggleComplete: (String) -> Unit,
+    onCardClick: (String) -> Unit,
+    onMenuClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val toggleAction = remember(card.id, onToggleComplete) { { onToggleComplete(card.id) } }
+    val cardAction = remember(card.id, onCardClick) { { onCardClick(card.id) } }
+    val menuAction = remember(card.id, onMenuClick) { { onMenuClick(card.id) } }
+    TaskCardContent(
+        title = card.title,
+        priority = card.priority,
+        dueDateTimeLabel = card.dueDateTimeLabel,
+        isRecurringOccurrence = card.isRecurringOccurrence,
+        isOverdue = isOverdue,
+        onToggleComplete = toggleAction,
+        onCardClick = cardAction,
+        onMenuClick = menuAction,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun TaskCardContent(
+    title: String,
+    priority: EisenhowerPriority,
+    dueDateTimeLabel: String,
+    isRecurringOccurrence: Boolean,
+    isOverdue: Boolean,
+    onToggleComplete: () -> Unit,
+    onCardClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (isOverdue) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val dateColor = if (isOverdue) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val ringColor = if (isOverdue) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
+
+    val cardInteractionSource = remember { MutableInteractionSource() }
+    val completeInteractionSource = remember { MutableInteractionSource() }
+    val menuInteractionSource = remember { MutableInteractionSource() }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .daymarkPressFeedback(
+                interactionSource = cardInteractionSource,
+                pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
+            )
+            .clip(TaskCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest, TaskCardShape)
+            .daymarkPointerHoverOverlay(
+                interactionSource = cardInteractionSource,
+                shape = TaskCardShape,
+            )
+            .border(1.dp, borderColor, TaskCardShape)
+            .clickable(
+                interactionSource = cardInteractionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onCardClick,
+            )
+            .padding(DaymarkSpacing.GutterMd),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(24.dp)
+                .daymarkPressFeedback(
+                    interactionSource = completeInteractionSource,
+                    pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                )
+                .clip(CircleShape)
+                .daymarkPointerHoverOverlay(
+                    interactionSource = completeInteractionSource,
+                    shape = CircleShape,
+                    hoverColor = ringColor.copy(alpha = 0.12f),
+                )
+                .border(2.dp, ringColor, CircleShape)
+                .semantics { contentDescription = "Mark $title complete" }
+                .clickable(
+                    interactionSource = completeInteractionSource,
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    onClick = onToggleComplete,
+                ),
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .daymarkPressFeedback(
+                            interactionSource = menuInteractionSource,
+                            pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                        )
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = menuInteractionSource,
+                            indication = androidx.compose.foundation.LocalIndication.current,
+                            onClick = onMenuClick,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Task actions for $title",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            CompactTagWrapRow(
+                horizontalSpacing = DaymarkSpacing.GutterSm,
+                verticalSpacing = 4.dp,
+            ) {
+                PriorityBadge(priority = priority)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = dueDateTimeLabel,
+                        style = DaymarkMonoTextStyle,
+                        color = dateColor,
+                    )
+                    if (isRecurringOccurrence) {
+                        Icon(
+                            imageVector = Icons.Outlined.Repeat,
+                            contentDescription = "Recurring task",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CompletedTaskCard(
+    task: TaskItem,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val subtitle = remember(task.completedAtLabel, task.completedLate) {
+        if (task.completedAtLabel.isNullOrBlank()) {
+            null
+        } else {
+            val suffix = if (task.completedLate) " · Late" else ""
+            "Done at ${task.completedAtLabel}$suffix"
+        }
+    }
+    CompletedTaskCardContent(
+        title = task.title,
+        priority = task.priority,
+        completedAtSubtitle = subtitle,
+        completedLate = task.completedLate,
+        onUndo = onUndo,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun DashboardCompletedTaskCard(
+    card: DashboardTaskCardModel,
+    onUndo: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    animateReveal: Boolean = false,
+) {
+    val undoAction = remember(card.id, onUndo) { { onUndo(card.id) } }
+    CompletedTaskCardContent(
+        title = card.title,
+        priority = card.priority,
+        completedAtSubtitle = card.completedAtSubtitle,
+        completedLate = card.completedLate,
+        onUndo = undoAction,
+        animateReveal = animateReveal,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun CompletedTaskCardContent(
+    title: String,
+    priority: EisenhowerPriority,
+    completedAtSubtitle: String?,
+    completedLate: Boolean,
+    onUndo: () -> Unit,
+    animateReveal: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalDaymarkColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val checkScale = remember { Animatable(if (animateReveal && !reducedMotion) 0.78f else 1f) }
+    val cardAlpha = remember { Animatable(if (animateReveal && !reducedMotion) 0.65f else 1f) }
+    LaunchedEffect(animateReveal, reducedMotion) {
+        if (animateReveal && !reducedMotion) {
+            checkScale.animateTo(1f, DaymarkMotionTokens.springSubtleFloat(false))
+            cardAlpha.animateTo(1f, DaymarkMotionTokens.specCelebration(false))
+        } else {
+            checkScale.snapTo(1f)
+            cardAlpha.snapTo(1f)
+        }
+    }
+    val undoInteractionSource = remember { MutableInteractionSource() }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = cardAlpha.value }
+            .clip(TaskCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, TaskCardShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), TaskCardShape)
+            .padding(DaymarkSpacing.GutterMd),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(24.dp)
+                .graphicsLayer {
+                    val s = checkScale.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(CircleShape)
+                .background(semantic.success),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = null,
+                tint = semantic.onSuccess,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = TextDecoration.LineThrough,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onUndo,
+                    interactionSource = undoInteractionSource,
+                    modifier = Modifier
+                        .height(28.dp)
+                        .daymarkPressFeedback(
+                            interactionSource = undoInteractionSource,
+                            pressedScale = DaymarkMotionTokens.BUTTON_PRESS_SCALE,
+                        ),
+                ) {
+                    Text(
+                        text = "Undo",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            CompactTagWrapRow(
+                horizontalSpacing = DaymarkSpacing.GutterSm,
+                verticalSpacing = 4.dp,
+            ) {
+                PriorityBadge(priority = priority)
+                if (!completedAtSubtitle.isNullOrBlank()) {
+                    Text(
+                        text = completedAtSubtitle,
+                        style = DaymarkMonoTextStyle,
+                        color = if (completedLate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactTagWrapRow(
+    horizontalSpacing: Dp,
+    verticalSpacing: Dp,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content) { measurables, constraints ->
+        val hGap = horizontalSpacing.roundToPx()
+        val vGap = verticalSpacing.roundToPx()
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val maxWidth = constraints.maxWidth
+        val xs = IntArray(placeables.size)
+        val ys = IntArray(placeables.size)
+
+        var cursorX = 0
+        var cursorY = 0
+        var rowHeight = 0
+        var totalWidth = 0
+
+        for (i in placeables.indices) {
+            val p = placeables[i]
+            if (cursorX > 0 && cursorX + p.width > maxWidth) {
+                cursorX = 0
+                cursorY += rowHeight + vGap
+                rowHeight = 0
+            }
+            xs[i] = cursorX
+            ys[i] = cursorY
+            cursorX += p.width + hGap
+            rowHeight = maxOf(rowHeight, p.height)
+            totalWidth = maxOf(totalWidth, cursorX - hGap)
+        }
+        val totalHeight = (cursorY + rowHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(totalWidth.coerceIn(constraints.minWidth, maxWidth), totalHeight) {
+            for (i in placeables.indices) {
+                placeables[i].placeRelative(xs[i], ys[i])
+            }
+        }
+    }
+}
