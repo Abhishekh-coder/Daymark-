@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,14 +59,19 @@ import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.theme.DaymarkBorders
+import com.daymark.app.presentation.theme.DaymarkCountdownTextStyle
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkNumericStatStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
+import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.LocalDaymarkColors
 import java.time.format.DateTimeFormatter
 
 private val CardDateFormatter = DateTimeFormatter.ofPattern("MMM d")
 private val CardTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val TaskCardShape = RoundedCornerShape(16.dp)
+private val TaskCardShape = RoundedCornerShape(DaymarkRadii.Lg)
 
 @Immutable
 data class DashboardTaskCardModel(
@@ -74,6 +80,8 @@ data class DashboardTaskCardModel(
     val priority: EisenhowerPriority,
     val dueDateTimeLabel: String,
     val isRecurringOccurrence: Boolean,
+    val countdownLabel: String? = null,
+    val isCountdownOverdue: Boolean = false,
     val completedAtSubtitle: String? = null,
     val completedLate: Boolean = false,
 )
@@ -223,7 +231,7 @@ private fun SummaryStatColumn(
         ) { display ->
             Text(
                 text = display,
-                style = MaterialTheme.typography.titleMedium,
+                style = DaymarkNumericStatStyle,
                 color = valueColor,
             )
         }
@@ -238,6 +246,8 @@ fun TaskCard(
     onCardClick: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
+    countdownLabel: String? = null,
+    isCountdownOverdue: Boolean = isOverdue,
 ) {
     val dueLabel = remember(task.dueDate, task.dueTime) {
         val dateStr = task.dueDate.format(CardDateFormatter)
@@ -250,6 +260,8 @@ fun TaskCard(
         dueDateTimeLabel = dueLabel,
         isRecurringOccurrence = task.isRecurringOccurrence,
         isOverdue = isOverdue,
+        countdownLabel = countdownLabel,
+        isCountdownOverdue = isCountdownOverdue,
         onToggleComplete = onToggleComplete,
         onCardClick = onCardClick,
         onMenuClick = onMenuClick,
@@ -275,6 +287,8 @@ fun DashboardTaskCard(
         dueDateTimeLabel = card.dueDateTimeLabel,
         isRecurringOccurrence = card.isRecurringOccurrence,
         isOverdue = isOverdue,
+        countdownLabel = card.countdownLabel,
+        isCountdownOverdue = card.isCountdownOverdue,
         onToggleComplete = toggleAction,
         onCardClick = cardAction,
         onMenuClick = menuAction,
@@ -289,6 +303,8 @@ private fun TaskCardContent(
     dueDateTimeLabel: String,
     isRecurringOccurrence: Boolean,
     isOverdue: Boolean,
+    countdownLabel: String?,
+    isCountdownOverdue: Boolean,
     onToggleComplete: () -> Unit,
     onCardClick: () -> Unit,
     onMenuClick: () -> Unit,
@@ -314,6 +330,14 @@ private fun TaskCardContent(
     val completeInteractionSource = remember { MutableInteractionSource() }
     val menuInteractionSource = remember { MutableInteractionSource() }
 
+    val stripeColor = when {
+        isOverdue -> MaterialTheme.colorScheme.error
+        priority == EisenhowerPriority.IMPORTANT_URGENT -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+        priority == EisenhowerPriority.IMPORTANT_NOT_URGENT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
+        priority == EisenhowerPriority.NOT_IMPORTANT_URGENT -> LocalDaymarkColors.current.warning.copy(alpha = 0.7f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -327,16 +351,28 @@ private fun TaskCardContent(
                 interactionSource = cardInteractionSource,
                 shape = TaskCardShape,
             )
-            .border(1.dp, borderColor, TaskCardShape)
+            .border(DaymarkBorders.Hairline, borderColor, TaskCardShape)
             .clickable(
                 interactionSource = cardInteractionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onCardClick,
             )
-            .padding(DaymarkSpacing.GutterMd),
+            .padding(
+                start = DaymarkSpacing.GutterSm,
+                end = DaymarkSpacing.GutterMd,
+                top = DaymarkSpacing.GutterMd,
+                bottom = DaymarkSpacing.GutterMd,
+            ),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
     ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(width = DaymarkSizes.PriorityStripeWidth, height = 36.dp)
+                .clip(CircleShape)
+                .background(stripeColor),
+        )
         Box(
             modifier = Modifier
                 .padding(top = 2.dp)
@@ -422,7 +458,55 @@ private fun TaskCardContent(
                         )
                     }
                 }
+                if (!countdownLabel.isNullOrBlank()) {
+                    DeadlineCountdownBadge(
+                        label = countdownLabel,
+                        isOverdue = isCountdownOverdue,
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+fun DeadlineCountdownBadge(
+    label: String,
+    isOverdue: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = if (isOverdue) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (isOverdue) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(DaymarkSizes.IconXs),
+            )
+            Text(
+                text = label,
+                style = DaymarkCountdownTextStyle,
+                color = contentColor,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -188,10 +188,19 @@ class ScreenEmptyAndWorkflowStatesUiTest {
 
     @Test
     fun dashboardEmptyState_displaysClearScheduleAndZeroAddTaskButton() {
+        val noOpPhotoStorage = object : com.daymark.app.domain.profile.ProfilePhotoStorage {
+            override suspend fun stagePickedPhoto(sourceUriString: String) =
+                com.daymark.app.domain.profile.ProfilePhotoResult.Success(sourceUriString)
+            override suspend fun promoteStagedToPermanent(stagedUriString: String) =
+                com.daymark.app.domain.profile.ProfilePhotoResult.Success(stagedUriString)
+            override suspend fun deleteFileIfOwned(uriString: String?) {}
+            override suspend fun clearStagingDirectory() {}
+            override suspend fun decodeAvatarBitmap(uriString: String?): Any? = null
+        }
         val vm = DashboardViewModel(
             taskRepo, prefsRepo, completeTask, undoCompletion, rescheduleTask,
             archiveTask, deleteTask, deleteRecurringTask, generateHorizon, reconcileReminders, reconcileStrict,
-            noOpHaptics, classificationEngine, priorityEngine, timeProvider,
+            noOpHaptics, classificationEngine, priorityEngine, timeProvider, noOpPhotoStorage,
         )
         composeRule.setContent {
             DaymarkTheme {

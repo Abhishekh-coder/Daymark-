@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.domain.model.EisenhowerPriority
@@ -104,12 +110,16 @@ fun AddTaskScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val bulkState by viewModel.bulkState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
         initialPage = state.currentStage.index,
         pageCount = { AddTaskStage.entries.size },
     )
     val scope = rememberCoroutineScope()
     var lastHandledSaveToken by remember { mutableStateOf(state.savedEventToken) }
+    var lastHandledBulkSaveToken by remember { mutableStateOf(bulkState.savedEventToken) }
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
 
     val reducedMotion = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
@@ -124,15 +134,31 @@ fun AddTaskScreen(
         }
     }
 
-    BackHandler(enabled = state.currentStage != AddTaskStage.DETAILS) {
+    BackHandler(enabled = mode == AddTaskMode.SINGLE && state.currentStage != AddTaskStage.DETAILS) {
         dismissKeyboard()
         viewModel.goToPreviousStage()
+    }
+    BackHandler(enabled = mode == AddTaskMode.BULK && bulkState.currentStage != BulkAddStage.ENTER_TASKS) {
+        dismissKeyboard()
+        viewModel.goToPreviousBulkStage()
     }
 
     LaunchedEffect(state.savedEventToken) {
         if (state.savedEventToken > lastHandledSaveToken) {
             lastHandledSaveToken = state.savedEventToken
             dismissKeyboard()
+            onTaskSaved()
+        }
+    }
+
+    LaunchedEffect(bulkState.savedEventToken) {
+        if (bulkState.savedEventToken > lastHandledBulkSaveToken) {
+            lastHandledBulkSaveToken = bulkState.savedEventToken
+            dismissKeyboard()
+            val message = bulkState.savedMessage
+            if (!message.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(message)
+            }
             onTaskSaved()
         }
     }
@@ -179,15 +205,21 @@ fun AddTaskScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            val subtitleText = if (mode == AddTaskMode.SINGLE) {
+                "Stored locally on device · Step ${state.currentStage.index + 1} of 4"
+            } else {
+                "Atomic batch create · Step ${bulkState.currentStage.index + 1} of 3"
+            }
             DaymarkSubScreenHeader(
                 title = "Add Task",
-                subtitle = "Stored locally on device · Step ${state.currentStage.index + 1} of 4",
+                subtitle = subtitleText,
                 leadingIcon = {
                     Box(
                         modifier = Modifier
@@ -208,6 +240,7 @@ fun AddTaskScreen(
                     TextButton(onClick = {
                         dismissKeyboard()
                         viewModel.resetForm()
+                        viewModel.resetBulkForm()
                         onCancel()
                     }) {
                         Text(
@@ -218,6 +251,85 @@ fun AddTaskScreen(
                     }
                 },
             )
+
+            AddTaskModeToggle(
+                selectedMode = mode,
+                onSelectMode = {
+                    dismissKeyboard()
+                    viewModel.selectMode(it)
+                },
+                modifier = Modifier.padding(
+                    horizontal = DaymarkSpacing.GutterMd,
+                    vertical = 8.dp,
+                ),
+            )
+
+            if (mode == AddTaskMode.BULK) {
+                BulkAddStageIndicator(
+                    currentStage = bulkState.currentStage,
+                    onStageClick = { target ->
+                        dismissKeyboard()
+                        viewModel.goToBulkStage(target)
+                    },
+                    modifier = Modifier.padding(
+                        horizontal = DaymarkSpacing.GutterMd,
+                        vertical = 4.dp,
+                    ),
+                )
+                BulkAddBody(
+                    bulkState = bulkState,
+                    today = state.dueDate,
+                    onRawInputChange = viewModel::updateBulkRawInput,
+                    onSelectSharedPriority = viewModel::selectBulkSharedPriority,
+                    onSelectSharedDueDate = viewModel::selectBulkSharedDueDate,
+                    onSelectSharedDueTime = viewModel::selectBulkSharedDueTime,
+                    onSharedRepeatToggle = viewModel::setBulkSharedRepeatEnabled,
+                    onSelectSharedFrequency = viewModel::selectBulkSharedRecurrenceFrequency,
+                    onToggleSharedWeekday = viewModel::toggleBulkSharedWeekday,
+                    onSelectSharedDayOfMonth = viewModel::selectBulkSharedDayOfMonth,
+                    onSharedLastDayToggle = viewModel::setBulkSharedLastDayOfMonth,
+                    onSharedReminderToggle = viewModel::setBulkSharedReminderEnabled,
+                    onSelectSharedLeadTime = viewModel::selectBulkSharedReminderLeadTime,
+                    onEditItemTitle = viewModel::updateBulkItemTitle,
+                    onEditItemDescription = viewModel::updateBulkItemDescription,
+                    onRemoveItem = viewModel::removeBulkItem,
+                    onToggleItemExpanded = viewModel::toggleBulkItemExpanded,
+                    onSetItemPriorityOverride = viewModel::setBulkItemPriorityOverride,
+                    onSetItemDueDateOverride = viewModel::setBulkItemDueDateOverride,
+                    onSetItemDueTimeOverride = viewModel::setBulkItemDueTimeOverride,
+                    onSetItemRecurrenceOverride = viewModel::setBulkItemRecurrenceOverride,
+                    onToggleItemWeekdayOverride = viewModel::toggleBulkItemWeekdayOverride,
+                    onSetItemDayOfMonthOverride = viewModel::setBulkItemDayOfMonthOverride,
+                    onSetItemLastDayOverride = viewModel::setBulkItemLastDayOverride,
+                    onClearItemOverrides = viewModel::clearBulkItemOverrides,
+                    onSetItemReminderOverride = viewModel::setBulkItemReminderOverride,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                BulkAddBottomBar(
+                    bulkState = bulkState,
+                    onBack = {
+                        dismissKeyboard()
+                        viewModel.goToPreviousBulkStage()
+                    },
+                    onCancel = {
+                        dismissKeyboard()
+                        viewModel.resetBulkForm()
+                        onCancel()
+                    },
+                    onNext = {
+                        dismissKeyboard()
+                        viewModel.goToNextBulkStage()
+                    },
+                    onCreateBatch = {
+                        dismissKeyboard()
+                        viewModel.saveBulkTasks()
+                    },
+                )
+                return@Column
+            }
 
             StackedStageIndicator(
                 currentStage = state.currentStage,
@@ -418,7 +530,30 @@ private fun StackedStageIndicator(
                     animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                     label = "stageChipLabel_${stage.name}",
                 )
+                val badgeContainerColor by animateColorAsState(
+                    targetValue = when {
+                        isCurrent -> MaterialTheme.colorScheme.onPrimary
+                        isCompleted -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "stageBadgeBg_${stage.name}",
+                )
+                val badgeContentColor by animateColorAsState(
+                    targetValue = when {
+                        isCurrent -> MaterialTheme.colorScheme.primary
+                        isCompleted -> MaterialTheme.colorScheme.onPrimary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "stageBadgeContent_${stage.name}",
+                )
                 val shape = RoundedCornerShape(12.dp)
+                val statusLabel = when {
+                    isCurrent -> "current step"
+                    isCompleted -> "completed"
+                    else -> "upcoming"
+                }
                 Surface(
                     shape = shape,
                     color = containerColor,
@@ -427,20 +562,53 @@ private fun StackedStageIndicator(
                         .weight(1f)
                         .daymarkPressFeedback(interactionSource)
                         .daymarkPointerHoverOverlay(interactionSource = interactionSource, shape = shape)
+                        .semantics(mergeDescendants = true) {
+                            selected = isCurrent
+                            contentDescription = "Step ${stage.index + 1} of ${AddTaskStage.entries.size}: ${stage.shortTitle}, $statusLabel"
+                        }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current,
                         ) { onStageClick(stage) },
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(badgeContainerColor),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isCompleted) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    tint = badgeContentColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = "${stage.index + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeContentColor,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                         Text(
-                            text = "${stage.index + 1}. ${stage.shortTitle}",
+                            text = stage.shortTitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = labelColor,
+                            textAlign = TextAlign.Center,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

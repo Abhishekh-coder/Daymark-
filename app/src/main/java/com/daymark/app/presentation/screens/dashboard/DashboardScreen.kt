@@ -56,6 +56,7 @@ import com.daymark.app.presentation.components.DailyProgressSummaryCard
 import com.daymark.app.presentation.components.DashboardCompletedTaskCard
 import com.daymark.app.presentation.components.DashboardTaskCard
 import com.daymark.app.presentation.components.DaymarkDashboardHeader
+import com.daymark.app.presentation.components.DaymarkEmptyState
 import com.daymark.app.presentation.components.DeleteConfirmModalHost
 import com.daymark.app.presentation.components.RecurringDeleteConfirmModalHost
 import com.daymark.app.presentation.components.RescheduleTaskModalHost
@@ -144,6 +145,8 @@ fun DashboardScreen(
                 dateLabel = state.dateLabel,
                 profileInitials = state.profileInitials,
                 profileName = state.profileName.ifBlank { "Local Profile" },
+                profilePhotoUri = state.profilePhotoUri,
+                decodeAvatarBitmap = viewModel::decodeAvatarBitmap,
                 onProfileClick = onNavigateToProfile,
             )
 
@@ -411,42 +414,11 @@ fun DashboardScreen(
 
 @Composable
 private fun DashboardEmptyStateCard() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(DaymarkSpacing.GutterLg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.EventAvailable,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Text(
-                text = "No tasks for today",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "Your local schedule is clear. Use the Add Task tab below whenever you are ready to schedule a new task.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    DaymarkEmptyState(
+        icon = Icons.Outlined.EventAvailable,
+        title = "No tasks for today",
+        subtitle = "Your local schedule is clear. Use the Add Task tab below whenever you are ready to schedule a new task.",
+    )
 }
 
 @Composable

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +34,10 @@ import com.daymark.app.domain.update.ReleaseInfo
 import com.daymark.app.domain.update.UpdateDownloadState
 import com.daymark.app.presentation.motion.DaymarkAnimatedModalHost
 import com.daymark.app.presentation.motion.DaymarkModalScaffold
+import com.daymark.app.presentation.theme.DaymarkMonoFontFamily
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
+import com.daymark.app.presentation.theme.DaymarkSizes
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -138,7 +143,7 @@ private fun UpdateAvailableDialogContent(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(DaymarkRadii.Sm),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -166,20 +171,28 @@ private fun UpdateAvailableDialogContent(
 
                 when (downloadState) {
                     is UpdateDownloadState.Idle -> {
-                        val summary = release.releaseNotes
-                            .lineSequence()
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
-                            .take(4)
-                            .joinToString("\n")
-                            .ifBlank { "A newer signed release of Daymark is ready to install." }
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val summary = remember(release.releaseNotes) {
+                            ReleaseNotesFormatter.formatAsSummary(
+                                rawMarkdown = release.releaseNotes,
+                                maxLines = 4,
+                                monoFontFamily = DaymarkMonoFontFamily,
+                            )
+                        }
+                        if (summary.text.isNotBlank()) {
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                text = "A newer signed release of Daymark is ready to install.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
                     is UpdateDownloadState.Downloading -> {
@@ -240,37 +253,90 @@ private fun UpdateAvailableDialogContent(
                 }
             }
         },
-        confirmButton = {
+        confirmButton = {},
+        footerContent = {
             when (downloadState) {
                 is UpdateDownloadState.Downloading,
                 is UpdateDownloadState.Verifying,
                 -> {
-                    TextButton(onClick = onCancelDownload) {
-                        Text("Cancel")
+                    OutlinedButton(
+                        onClick = onCancelDownload,
+                        shape = RoundedCornerShape(DaymarkRadii.Md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(DaymarkSizes.ButtonHeight),
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
                     }
                 }
 
                 is UpdateDownloadState.PermissionRequired -> {
-                    Button(onClick = onOpenPermissionSettings) {
-                        Text("Open Settings")
+                    Button(
+                        onClick = onOpenPermissionSettings,
+                        shape = RoundedCornerShape(DaymarkRadii.Md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(DaymarkSizes.ButtonHeight),
+                    ) {
+                        Text(
+                            text = "Open Settings",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = onViewDetails,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("View Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Maybe Later", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
 
                 else -> {
-                    Button(onClick = onUpdateNow) {
-                        Text(if (downloadState is UpdateDownloadState.Failed) "Retry" else "Update Now")
+                    Button(
+                        onClick = onUpdateNow,
+                        shape = RoundedCornerShape(DaymarkRadii.Md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(DaymarkSizes.ButtonHeight),
+                    ) {
+                        Text(
+                            text = if (downloadState is UpdateDownloadState.Failed) "Retry" else "Update Now",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
                     }
-                }
-            }
-        },
-        dismissButton = {
-            if (!isBusy) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onViewDetails) {
-                        Text("View Details")
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text("Maybe Later")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = onViewDetails,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("View Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Maybe Later", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -338,24 +404,55 @@ private fun ReleaseDetailsDialogContent(
                         .heightIn(max = 260.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    Text(
-                        text = release.releaseNotes.ifBlank {
-                            "No release notes were provided for this release."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    val formattedNotes = remember(release.releaseNotes) {
+                        ReleaseNotesFormatter.formatAsAnnotatedString(
+                            rawMarkdown = release.releaseNotes,
+                            monoFontFamily = DaymarkMonoFontFamily,
+                        )
+                    }
+                    if (formattedNotes.text.isNotBlank()) {
+                        Text(
+                            text = formattedNotes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    } else {
+                        Text(
+                            text = "No release notes were provided for this release.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         },
-        confirmButton = {
-            Button(onClick = onUpdateNow) {
-                Text("Update Now")
+        confirmButton = {},
+        footerContent = {
+            Button(
+                onClick = onUpdateNow,
+                shape = RoundedCornerShape(DaymarkRadii.Md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(DaymarkSizes.ButtonHeight),
+            ) {
+                Text(
+                    text = "Update Now",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
             }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onClose) {
-                Text("Close")
+            OutlinedButton(
+                onClick = onClose,
+                shape = RoundedCornerShape(DaymarkRadii.Md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(DaymarkSizes.ButtonHeight),
+            ) {
+                Text(
+                    text = "Close",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
             }
         },
     )

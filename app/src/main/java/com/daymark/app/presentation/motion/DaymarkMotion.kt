@@ -554,6 +554,7 @@ fun DaymarkModalScaffold(
     confirmButton: @Composable RowScope.() -> Unit,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -573,14 +574,22 @@ fun DaymarkModalScaffold(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = text,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
-            ) {
-                if (dismissButton != null) {
-                    dismissButton()
+            if (footerContent != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = footerContent,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                    }
+                    confirmButton()
                 }
-                confirmButton()
             }
         }
     }

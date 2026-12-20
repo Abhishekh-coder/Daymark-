@@ -123,7 +123,7 @@ fun PriorityBadge(
 
 @Composable
 fun EisenhowerPrioritySelector(
-    selectedPriority: EisenhowerPriority,
+    selectedPriority: EisenhowerPriority?,
     onPrioritySelected: (EisenhowerPriority) -> Unit,
     showSubtitles: Boolean = true,
     modifier: Modifier = Modifier,

@@ -2,7 +2,10 @@ package com.daymark.app.presentation.screens.upcoming
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.daymark.app.core.datetime.AppClockTicker
 import com.daymark.app.core.datetime.DaymarkTimeProvider
+import com.daymark.app.domain.engine.DeadlineCountdown
+import com.daymark.app.domain.engine.DeadlineCountdownFormatter
 import com.daymark.app.domain.engine.PriorityEngine
 import com.daymark.app.domain.engine.TaskClassificationEngine
 import com.daymark.app.domain.model.RecurrenceFrequency
@@ -68,6 +71,7 @@ data class UpcomingDayGroup(
 
 data class UpcomingUiState(
     val groups: List<UpcomingDayGroup> = emptyList(),
+    val countdownsByTaskId: Map<String, DeadlineCountdown> = emptyMap(),
     val lastCompletedTaskId: String? = null,
     val lastCompletedTaskTitle: String? = null,
 ) {
@@ -105,6 +109,8 @@ class UpcomingViewModel @Inject constructor(
     private val classificationEngine: TaskClassificationEngine,
     private val priorityEngine: PriorityEngine,
     private val timeProvider: DaymarkTimeProvider,
+    private val countdownFormatter: DeadlineCountdownFormatter = DeadlineCountdownFormatter(classificationEngine),
+    private val appClockTicker: AppClockTicker = AppClockTicker(),
 ) : ViewModel() {
 
     private val snackbarState = MutableStateFlow(UpcomingSnackbar())
@@ -116,7 +122,8 @@ class UpcomingViewModel @Inject constructor(
         recurrenceRepository.observeAllSeriesWithRules(),
         expandedSeriesIds,
         snackbarState,
-    ) { occurrences, seriesWithRules, expandedIds, snack ->
+        appClockTicker.tick,
+    ) { occurrences, seriesWithRules, expandedIds, snack, _ ->
         val nowZoned = timeProvider.nowZoned()
         val today = nowZoned.toLocalDate()
         val rulesBySeriesId = seriesWithRules.associateBy(
@@ -181,8 +188,13 @@ class UpcomingViewModel @Inject constructor(
                 )
             }
 
+        val countdownsByTaskId = upcomingOccurrences.associate { occ ->
+            occ.id to countdownFormatter.formatForOccurrence(occ, nowZoned)
+        }
+
         UpcomingUiState(
             groups = groups,
+            countdownsByTaskId = countdownsByTaskId,
             lastCompletedTaskId = snack.id,
             lastCompletedTaskTitle = snack.title,
         )

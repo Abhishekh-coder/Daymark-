@@ -1,5 +1,6 @@
 package com.daymark.app.presentation.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -37,7 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.theme.DaymarkBorders
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
+import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 
 @Composable
@@ -45,6 +49,8 @@ fun DaymarkDashboardHeader(
     dateLabel: String,
     profileInitials: String,
     profileName: String,
+    profilePhotoUri: String?,
+    decodeAvatarBitmap: suspend (String?) -> Bitmap?,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -66,8 +72,8 @@ fun DaymarkDashboardHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(DaymarkSizes.HeaderLogoBox)
+                        .clip(RoundedCornerShape(DaymarkRadii.Md))
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -75,7 +81,7 @@ fun DaymarkDashboardHeader(
                         imageVector = Icons.Outlined.TaskAlt,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(DaymarkSizes.IconMd),
                     )
                 }
                 Column {
@@ -120,12 +126,16 @@ fun DaymarkDashboardHeader(
             }
 
             val profileInteraction = remember { MutableInteractionSource() }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ProfileAvatar(
+                photoUri = profilePhotoUri,
+                initials = profileInitials,
+                size = DaymarkSizes.AvatarSm,
+                initialsTextStyle = MaterialTheme.typography.labelLarge,
+                decodeBitmap = decodeAvatarBitmap,
+                border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                contentDescription = "Personal Profile: $profileName",
                 modifier = Modifier
-                    .size(36.dp)
+                    .clip(CircleShape)
                     .daymarkPressFeedback(
                         interactionSource = profileInteraction,
                         pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
@@ -140,17 +150,9 @@ fun DaymarkDashboardHeader(
                         indication = LocalIndication.current,
                         onClick = onProfileClick,
                     ),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = profileInitials,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
+            )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DaymarkSizes.DividerAlpha))
     }
 }
 
@@ -227,6 +229,6 @@ fun DaymarkSubScreenHeader(
                 )
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DaymarkSizes.DividerAlpha))
     }
 }

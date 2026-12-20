@@ -51,7 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.daymark.app.domain.model.RecurrenceFrequency
 import com.daymark.app.domain.model.ReminderLeadTime
+import com.daymark.app.presentation.theme.DaymarkBorders
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import java.time.DayOfWeek
 
@@ -62,9 +64,9 @@ fun DaymarkSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(DaymarkRadii.Lg),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(DaymarkSpacing.GutterMd),

@@ -36,6 +36,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.presentation.components.DaymarkSectionCard
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkBorders
+import com.daymark.app.presentation.theme.DaymarkNumericStatStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.LocalDaymarkColors
 
@@ -339,7 +342,7 @@ private fun SnapshotTile(
             ) { displayValue ->
                 Text(
                     text = displayValue,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = DaymarkNumericStatStyle,
                     color = contentColor,
                 )
             }
@@ -357,9 +360,9 @@ private fun SummaryPeriodCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(DaymarkRadii.Lg),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(DaymarkSpacing.GutterMd),

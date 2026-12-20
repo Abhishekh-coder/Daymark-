@@ -294,6 +294,12 @@ class StrictTrackingAndSnapshotIntegrationTest {
             classificationEngine = TaskClassificationEngine(timeProvider),
             priorityEngine = PriorityEngine(),
             timeProvider = timeProvider,
+            profilePhotoStorage = com.daymark.app.testutil.FakeProfilePhotoStorage(),
+            dispatchers = com.daymark.app.core.common.AppDispatchers(
+                io = testDispatcher,
+                default = testDispatcher,
+                main = testDispatcher,
+            ),
         )
 
         val progressState = progressVm.uiState.first { it.scheduledTodayCount == 2 }

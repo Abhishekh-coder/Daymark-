@@ -51,7 +51,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.BuildConfig
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.ProfileAvatar
+import com.daymark.app.presentation.theme.DaymarkBorders
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkRadii
+import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.update.AppUpdateUiState
 
@@ -120,9 +123,9 @@ fun SettingsScreen(
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(DaymarkRadii.Lg),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onOpenProfile),
@@ -141,7 +144,7 @@ fun SettingsScreen(
                                 ProfileAvatar(
                                     photoUri = state.profilePhotoUri,
                                     initials = state.profileInitials,
-                                    size = 48.dp,
+                                    size = DaymarkSizes.AvatarMd,
                                     initialsTextStyle = MaterialTheme.typography.headlineMedium,
                                     decodeBitmap = viewModel::decodeAvatarBitmap,
                                 )

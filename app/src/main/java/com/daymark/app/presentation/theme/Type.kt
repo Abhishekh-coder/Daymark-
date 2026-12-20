@@ -57,47 +57,79 @@ val DaymarkMonoFontFamily = FontFamily(
     ),
 )
 
+/**
+ * Complete Material 3 typography scale built strictly on Daymark's locally bundled
+ * open-source variable fonts (Manrope, Source Sans 3, Fira Code).
+ */
 val DaymarkTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp,
     ),
     displayMedium = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.3).sp,
     ),
-    headlineLarge = TextStyle(
+    displaySmall = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = (-0.2).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = DaymarkHeadlineFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.15).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = DaymarkHeadlineFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = DaymarkHeadlineFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.1).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = DaymarkHeadlineFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         letterSpacing = 0.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = DaymarkBodyFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
@@ -107,19 +139,33 @@ val DaymarkTypography = Typography(
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
     ),
+    bodySmall = TextStyle(
+        fontFamily = DaymarkBodyFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.sp,
+    ),
     labelLarge = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.05.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = DaymarkHeadlineFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.1.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = DaymarkHeadlineFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.15.sp,
     ),
 )
 
@@ -129,5 +175,23 @@ val DaymarkMonoTextStyle = TextStyle(
     fontSize = 12.sp,
     lineHeight = 16.sp,
     letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
+)
+
+val DaymarkCountdownTextStyle = TextStyle(
+    fontFamily = DaymarkMonoFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 11.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
+)
+
+val DaymarkNumericStatStyle = TextStyle(
+    fontFamily = DaymarkMonoFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 18.sp,
+    lineHeight = 22.sp,
+    letterSpacing = (-0.2).sp,
     fontFeatureSettings = "tnum",
 )

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Repeat
@@ -42,8 +43,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daymark.app.domain.engine.DeadlineCountdown
+import com.daymark.app.presentation.components.DaymarkEmptyState
 import com.daymark.app.presentation.components.DaymarkSectionCard
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
+import com.daymark.app.presentation.components.DeadlineCountdownBadge
 import com.daymark.app.presentation.components.DeleteConfirmModalHost
 import com.daymark.app.presentation.components.RecurringDeleteConfirmModalHost
 import com.daymark.app.presentation.components.RescheduleTaskModalHost
@@ -157,18 +161,11 @@ fun UpcomingTasksScreen(
 
                 if (state.groups.isEmpty()) {
                     item(key = "upcoming-empty") {
-                        DaymarkSectionCard {
-                            Text(
-                                text = "No upcoming tasks scheduled",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Future-dated tasks will appear here grouped by due date.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        DaymarkEmptyState(
+                            icon = Icons.Outlined.CalendarToday,
+                            title = "No upcoming tasks scheduled",
+                            subtitle = "Future-dated tasks will appear here grouped by due date.",
+                        )
                     }
                 } else {
                     state.groups.forEach { group ->
@@ -188,9 +185,12 @@ fun UpcomingTasksScreen(
                             when (entry) {
                                 is UpcomingEntry.SingleTask -> {
                                     val task = entry.task
+                                    val countdown = state.countdownsByTaskId[task.id]
                                     TaskCard(
                                         task = task,
-                                        isOverdue = false,
+                                        isOverdue = countdown is DeadlineCountdown.Overdue,
+                                        countdownLabel = countdown?.label,
+                                        isCountdownOverdue = countdown is DeadlineCountdown.Overdue,
                                         onToggleComplete = { viewModel.completeTask(task.id) },
                                         onCardClick = { onEditTask(task.id) },
                                         onMenuClick = { actionsTaskId = task.id },
@@ -202,6 +202,7 @@ fun UpcomingTasksScreen(
                                     )
                                 }
                                 is UpcomingEntry.RecurringSeriesGroup -> {
+                                    val nextCountdown = state.countdownsByTaskId[entry.nextOccurrence.id]
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -214,7 +215,9 @@ fun UpcomingTasksScreen(
                                     ) {
                                         TaskCard(
                                             task = entry.nextOccurrence,
-                                            isOverdue = false,
+                                            isOverdue = nextCountdown is DeadlineCountdown.Overdue,
+                                            countdownLabel = nextCountdown?.label,
+                                            isCountdownOverdue = nextCountdown is DeadlineCountdown.Overdue,
                                             onToggleComplete = { viewModel.completeTask(entry.nextOccurrence.id) },
                                             onCardClick = { onEditTask(entry.nextOccurrence.id) },
                                             onMenuClick = { actionsTaskId = entry.nextOccurrence.id },
@@ -303,7 +306,10 @@ fun UpcomingTasksScreen(
                                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                                 verticalAlignment = Alignment.CenterVertically,
                                                             ) {
-                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                Column(
+                                                                    modifier = Modifier.weight(1f),
+                                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                                ) {
                                                                     Text(
                                                                         text = occ.dueDate.format(UpcomingChildDateFmt),
                                                                         style = MaterialTheme.typography.bodyMedium,
@@ -314,6 +320,13 @@ fun UpcomingTasksScreen(
                                                                         style = DaymarkMonoTextStyle,
                                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                     )
+                                                                    val childCountdown = state.countdownsByTaskId[occ.id]
+                                                                    if (childCountdown?.label != null) {
+                                                                        DeadlineCountdownBadge(
+                                                                            label = childCountdown.label!!,
+                                                                            isOverdue = childCountdown is DeadlineCountdown.Overdue,
+                                                                        )
+                                                                    }
                                                                 }
                                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                                     Text(

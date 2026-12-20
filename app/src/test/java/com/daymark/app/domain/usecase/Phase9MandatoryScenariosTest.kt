@@ -261,6 +261,12 @@ class Phase9MandatoryScenariosTest {
             classificationEngine = classificationEngine,
             priorityEngine = priorityEngine,
             timeProvider = timeProvider,
+            profilePhotoStorage = com.daymark.app.testutil.FakeProfilePhotoStorage(),
+            dispatchers = com.daymark.app.core.common.AppDispatchers(
+                io = testDispatcher,
+                default = testDispatcher,
+                main = testDispatcher,
+            ),
         )
         val upcomingVm = UpcomingViewModel(
             taskRepository = taskRepo,

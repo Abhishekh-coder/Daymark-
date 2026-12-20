@@ -1,9 +1,13 @@
 package com.daymark.app.presentation.screens.dashboard
 
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daymark.app.core.common.AppDispatchers
+import com.daymark.app.core.datetime.AppClockTicker
 import com.daymark.app.core.datetime.DaymarkTimeProvider
+import com.daymark.app.domain.engine.DeadlineCountdown
+import com.daymark.app.domain.engine.DeadlineCountdownFormatter
 import com.daymark.app.domain.engine.PriorityEngine
 import com.daymark.app.domain.engine.TaskClassificationEngine
 import com.daymark.app.domain.model.OccurrenceStatus
@@ -15,6 +19,7 @@ import com.daymark.app.domain.model.TaskOccurrence
 import com.daymark.app.domain.model.TaskSection
 import com.daymark.app.domain.notification.HapticController
 import com.daymark.app.domain.notification.HapticSignal
+import com.daymark.app.domain.profile.ProfilePhotoStorage
 import com.daymark.app.domain.repository.PreferencesRepository
 import com.daymark.app.domain.repository.TaskRepository
 import com.daymark.app.domain.usecase.ArchiveTaskUseCase
@@ -48,6 +53,7 @@ data class DashboardUiState(
     val dateLabel: String = "",
     val profileName: String = "",
     val profileInitials: String = "DM",
+    val profilePhotoUri: String? = null,
     val overdueTasks: List<TaskItem> = emptyList(),
     val todayTasks: List<TaskItem> = emptyList(),
     val completedTasks: List<TaskItem> = emptyList(),
@@ -90,11 +96,13 @@ class DashboardViewModel @Inject constructor(
     private val classificationEngine: TaskClassificationEngine,
     private val priorityEngine: PriorityEngine,
     private val timeProvider: DaymarkTimeProvider,
+    private val profilePhotoStorage: ProfilePhotoStorage,
     private val dispatchers: AppDispatchers = AppDispatchers(),
+    private val countdownFormatter: DeadlineCountdownFormatter = DeadlineCountdownFormatter(classificationEngine),
+    private val appClockTicker: AppClockTicker = AppClockTicker(),
 ) : ViewModel() {
 
     private val snackbarState = MutableStateFlow(DashboardSnackbarState())
-    private val timeTick = MutableStateFlow(0L)
 
     private val headerDateFormatter = HEADER_DATE_FORMATTER
     private val completedTimeFormatter = TIME_FORMATTER
@@ -103,7 +111,7 @@ class DashboardViewModel @Inject constructor(
         taskRepository.observeActiveOccurrences(),
         preferencesRepository.observePreferences(),
         snackbarState,
-        timeTick,
+        appClockTicker.tick,
     ) { occurrences, prefs, snackbar, _ ->
         val nowZoned = timeProvider.nowZoned()
         val classified = classificationEngine.classifyAll(occurrences, nowZoned)
@@ -117,6 +125,9 @@ class DashboardViewModel @Inject constructor(
             .joinToString("") { it.first().uppercaseChar().toString() }
             .ifBlank { "DM" }
 
+        val overdueCountdowns = ranked.overdue.associate { it.id to countdownFormatter.formatForOccurrence(it, nowZoned) }
+        val todayCountdowns = ranked.today.associate { it.id to countdownFormatter.formatForOccurrence(it, nowZoned) }
+
         val overdueItems = ranked.overdue.map { it.toPresentationItem(TaskSection.OVERDUE, zoneId) }
         val todayItems = ranked.today.map { it.toPresentationItem(TaskSection.TODAY, zoneId) }
         val completedItems = ranked.completedToday.map { it.toPresentationItem(TaskSection.COMPLETED, zoneId) }
@@ -125,12 +136,13 @@ class DashboardViewModel @Inject constructor(
             dateLabel = nowZoned.toLocalDate().format(headerDateFormatter),
             profileName = prefs.profileDisplayName,
             profileInitials = initials,
+            profilePhotoUri = prefs.profilePhotoUri,
             overdueTasks = overdueItems,
             todayTasks = todayItems,
             completedTasks = completedItems,
-            overdueTaskCards = overdueItems.map { it.toCardModel() },
-            todayTaskCards = todayItems.map { it.toCardModel() },
-            completedTaskCards = completedItems.map { it.toCardModel() },
+            overdueTaskCards = overdueItems.map { it.toCardModel(overdueCountdowns[it.id]) },
+            todayTaskCards = todayItems.map { it.toCardModel(todayCountdowns[it.id]) },
+            completedTaskCards = completedItems.map { it.toCardModel(DeadlineCountdown.None) },
             scheduledTodayCount = ranked.scheduledTodayCount,
             completedTodayCount = ranked.completedTodayCount,
             pendingTodayCount = ranked.pendingTodayCount,
@@ -152,13 +164,26 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun refreshTimeClassification() {
-        timeTick.update { it + 1L }
+        appClockTicker.emitTick()
         viewModelScope.launch(dispatchers.io) {
             generateHorizonOccurrencesUseCase()
             reconcileStrictTrackingUseCase()
             reconcileRemindersUseCase.reconcileAllReminders()
         }
     }
+
+    /**
+     * Lightweight minute/clock tick handler: emits on the shared [AppClockTicker] only,
+     * with zero Room writes, zero WorkManager jobs, and zero horizon/tracking churn.
+     */
+    fun onMinuteTick() {
+        appClockTicker.emitTick()
+    }
+
+    fun currentEpochMs(): Long = timeProvider.nowInstantEpochMs()
+
+    suspend fun decodeAvatarBitmap(uriString: String?): Bitmap? =
+        profilePhotoStorage.decodeAvatarBitmap(uriString) as? Bitmap
 
     fun completeTask(taskId: String) {
         viewModelScope.launch {
@@ -244,7 +269,7 @@ class DashboardViewModel @Inject constructor(
         )
     }
 
-    private fun TaskItem.toCardModel(): DashboardTaskCardModel {
+    private fun TaskItem.toCardModel(countdown: DeadlineCountdown? = null): DashboardTaskCardModel {
         val dueLabel = buildString {
             append(dueDate.format(CARD_DATE_FORMATTER))
             append(" · ")
@@ -263,6 +288,8 @@ class DashboardViewModel @Inject constructor(
             priority = priority,
             dueDateTimeLabel = dueLabel,
             isRecurringOccurrence = isRecurringOccurrence,
+            countdownLabel = countdown?.label,
+            isCountdownOverdue = countdown is DeadlineCountdown.Overdue,
             completedAtSubtitle = completedSubtitle,
             completedLate = completedLate,
         )

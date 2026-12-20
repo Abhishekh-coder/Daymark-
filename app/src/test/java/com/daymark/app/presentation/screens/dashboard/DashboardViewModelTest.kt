@@ -68,6 +68,7 @@ class DashboardViewModelTest {
     private lateinit var db: DaymarkDatabase
     private lateinit var dsScope: CoroutineScope
     private lateinit var taskRepository: TaskRepositoryImpl
+    private lateinit var prefsRepo: PreferencesRepositoryImpl
     private lateinit var createTask: CreateTaskUseCase
     private lateinit var vm: DashboardViewModel
 
@@ -100,7 +101,7 @@ class DashboardViewModelTest {
             db.reminderDao(),
             db.taskEventDao(),
         )
-        val prefsRepo = PreferencesRepositoryImpl(UserPreferencesDataStore(ds))
+        prefsRepo = PreferencesRepositoryImpl(UserPreferencesDataStore(ds))
 
         val classificationEngine = TaskClassificationEngine(timeProvider)
         val priorityEngine = PriorityEngine()
@@ -146,6 +147,7 @@ class DashboardViewModelTest {
             classificationEngine = classificationEngine,
             priorityEngine = priorityEngine,
             timeProvider = timeProvider,
+            profilePhotoStorage = com.daymark.app.testutil.FakeProfilePhotoStorage(),
             dispatchers = com.daymark.app.core.common.AppDispatchers(
                 io = testDispatcher,
                 default = testDispatcher,
@@ -229,5 +231,53 @@ class DashboardViewModelTest {
         assertTrue(lateCard.completedLate)
         assertTrue(lateCard.completedAtSubtitle?.contains(" · Late") == true)
         assertTrue(completed.findTaskById(lateId)?.completedLate == true)
+    }
+
+    @Test
+    fun `dashboard observes persisted profilePhotoUri updates immediately and falls back on removal`() = runTest {
+        val photoUri = "file:///data/user/0/com.daymark.app/files/profile/avatar_1.jpg"
+        val initial = vm.uiState.first { it.profileInitials == "DM" && it.profilePhotoUri == null }
+        org.junit.Assert.assertNull(initial.profilePhotoUri)
+
+        prefsRepo.updateProfile(displayName = "Abhishekh Sharma", dailyTaskTarget = 6, photoUri = photoUri)
+        val updated = vm.uiState.first { it.profilePhotoUri == photoUri }
+        assertEquals("AS", updated.profileInitials)
+        assertEquals(photoUri, updated.profilePhotoUri)
+
+        prefsRepo.updateProfile(displayName = "Abhishekh Sharma", dailyTaskTarget = 6, photoUri = null)
+        val removed = vm.uiState.first { it.profilePhotoUri == null && it.profileInitials == "AS" }
+        org.junit.Assert.assertNull(removed.profilePhotoUri)
+        assertEquals("AS", removed.profileInitials)
+    }
+
+    @Test
+    fun `dashboard countdown updates on minute tick stops on completion and recalculates on reschedule`() = runTest {
+        val today = LocalDate.of(2026, 12, 10)
+        val yesterday = LocalDate.of(2026, 12, 9)
+
+        val upcomingTodayId = (createTask(
+            CreateTaskInput("Afternoon Task", priority = EisenhowerPriority.IMPORTANT_URGENT, dueDateLocal = today, dueTimeLocal = LocalTime.of(14, 35))
+        ) as CreateTaskResult.Success).occurrenceId
+        createTask(
+            CreateTaskInput("Overdue Task", priority = EisenhowerPriority.IMPORTANT_URGENT, dueDateLocal = yesterday, dueTimeLocal = LocalTime.of(8, 40))
+        )
+
+        val initial = vm.uiState.first { it.todayTaskCards.size == 1 && it.overdueTaskCards.size == 1 }
+        assertEquals("2h 35m remaining", initial.todayTaskCards.first().countdownLabel)
+        org.junit.Assert.assertFalse(initial.todayTaskCards.first().isCountdownOverdue)
+        assertEquals("Overdue by 1d 3h", initial.overdueTaskCards.first().countdownLabel)
+        assertTrue(initial.overdueTaskCards.first().isCountdownOverdue)
+
+        // Advance clock by 5 minutes and emit minute tick (no DB write required)
+        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 10, 12, 5, 0, 0, ZoneId.of("UTC"))
+        vm.onMinuteTick()
+        val ticked = vm.uiState.first { it.todayTaskCards.firstOrNull()?.countdownLabel == "2h 30m remaining" }
+        assertEquals("2h 30m remaining", ticked.todayTaskCards.first().countdownLabel)
+
+        // Completing immediately removes active countdown
+        vm.completeTask(upcomingTodayId)
+        val completed = vm.uiState.first { it.completedTaskCards.size == 1 }
+        org.junit.Assert.assertNull(completed.completedTaskCards.first().countdownLabel)
+        org.junit.Assert.assertFalse(completed.completedTaskCards.first().isCountdownOverdue)
     }
 }

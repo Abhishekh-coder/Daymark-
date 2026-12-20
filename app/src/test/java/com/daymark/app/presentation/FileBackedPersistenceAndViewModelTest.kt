@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.daymark.app.data.local.database.DatabaseMigrations
 import com.daymark.app.data.local.database.DaymarkDatabase
@@ -65,6 +67,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -92,182 +97,209 @@ class FileBackedPersistenceAndViewModelTest {
     @Test
     fun `file-backed Room and DataStore persist across close reopen and ViewModel recreation`() = runBlocking {
         withTimeout(15_000) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbFile = File(tempFolder.root, "daymark_persist.db")
-        val prefsFile = File(tempFolder.root, "daymark_prefs.preferences_pb")
-
-        // Session 1: Create tasks, edit profile/theme via ViewModels
-        val db1 = openFileDb(context, dbFile)
-        val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
-        val stack1 = createStack(db1, ds1)
-        val store1 = ViewModelStore()
-
-        val addVm = vmIn(store1, "add") {
-            AddTaskViewModel(
-                stack1.createTask,
-                stack1.prefsRepo,
-                com.daymark.app.testutil.FakeHapticController(),
-                timeProvider,
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbFile = File(tempFolder.root, "daymark_persist.db")
+            val prefsFile = File(tempFolder.root, "daymark_prefs.preferences_pb")
+            val testAppDispatchers = com.daymark.app.core.common.AppDispatchers(
+                io = mainDispatcher,
+                default = mainDispatcher,
+                main = mainDispatcher,
             )
-        }
-        addVm.updateTitle("Today Persistent Task")
-        addVm.selectPriority(EisenhowerPriority.IMPORTANT_URGENT)
-        addVm.updateDueDate(LocalDate.of(2026, 12, 10))
-        addVm.updateDueTime(LocalTime.of(16, 0))
-        addVm.saveTask()
-        addVm.uiState.first { it.savedEventToken == 1L }
 
-        addVm.updateTitle("Upcoming Persistent Task")
-        addVm.updateDueDate(LocalDate.of(2026, 12, 12))
-        addVm.updateDueTime(LocalTime.of(9, 0))
-        addVm.saveTask()
-        addVm.uiState.first { it.savedEventToken == 2L }
+            // Session 1: Create tasks, edit profile/theme via ViewModels
+            val executor1 = Executors.newFixedThreadPool(2)
+            val db1 = openFileDb(context, dbFile, executor1)
+            val scope1 = CoroutineScope(SupervisorJob() + mainDispatcher)
+            val store1 = ViewModelStore()
+            val todayTaskId: String = try {
+                val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
+                val stack1 = createStack(db1, ds1)
 
-        val themeVm1 = vmIn(store1, "theme") { AppThemeViewModel(stack1.prefsRepo) }
-        themeVm1.setThemeMode(ThemeMode.DARK)
+                val addVm = vmIn(store1, "add") {
+                    AddTaskViewModel(
+                        stack1.createTask,
+                        stack1.prefsRepo,
+                        com.daymark.app.testutil.FakeHapticController(),
+                        timeProvider,
+                        com.daymark.app.domain.usecase.CreateTasksBatchUseCase(
+                            stack1.taskRepo,
+                            com.daymark.app.domain.engine.RecurrenceEngine(timeProvider),
+                            stack1.reconcileReminders,
+                            stack1.reconcileStrictTracking,
+                            timeProvider,
+                        ),
+                    )
+                }
+                addVm.updateTitle("Today Persistent Task")
+                addVm.selectPriority(EisenhowerPriority.IMPORTANT_URGENT)
+                addVm.updateDueDate(LocalDate.of(2026, 12, 10))
+                addVm.updateDueTime(LocalTime.of(16, 0))
+                addVm.saveTask()
+                addVm.uiState.first { it.savedEventToken == 1L }
 
-        val profileVm1 = vmIn(store1, "profile") {
-            PersonalProfileViewModel(
-                stack1.prefsRepo,
-                com.daymark.app.core.profile.AndroidProfilePhotoStorage(
-                    ApplicationProvider.getApplicationContext(),
-                    com.daymark.app.core.common.AppDispatchers(mainDispatcher, mainDispatcher, mainDispatcher),
-                ),
-            )
-        }
-        profileVm1.updateDisplayName("Samira Patel")
-        profileVm1.updateDailyTarget("8")
-        profileVm1.saveProfile()
+                addVm.updateTitle("Upcoming Persistent Task")
+                addVm.updateDueDate(LocalDate.of(2026, 12, 12))
+                addVm.updateDueTime(LocalTime.of(9, 0))
+                addVm.saveTask()
+                addVm.uiState.first { it.savedEventToken == 2L }
 
-        val dashVm1 = vmIn(store1, "dash") {
-            DashboardViewModel(
-                stack1.taskRepo,
-                stack1.prefsRepo,
-                stack1.completeTask,
-                stack1.undoCompletion,
-                stack1.rescheduleTask,
-                stack1.archiveTask,
-                stack1.deleteTask,
-                stack1.deleteRecurringTask,
-                stack1.generateHorizon,
-                stack1.reconcileReminders,
-                stack1.reconcileStrictTracking,
-                com.daymark.app.testutil.FakeHapticController(),
-                stack1.classificationEngine,
-                stack1.priorityEngine,
-                timeProvider,
-            )
-        }
-        val state1 = dashVm1.uiState.first { it.todayTasks.isNotEmpty() && it.profileInitials == "SP" }
-        assertEquals(1, state1.todayTasks.size)
-        assertEquals("Today Persistent Task", state1.todayTasks.first().title)
-        val todayTaskId = state1.todayTasks.first().id
+                val themeVm1 = vmIn(store1, "theme") { AppThemeViewModel(stack1.prefsRepo) }
+                themeVm1.setThemeMode(ThemeMode.DARK)
 
-        // Close Session 1 completely (simulating process death / app restart)
-        store1.clear()
-        db1.close()
-        scope1.coroutineContext.job.cancelAndJoin()
+                val profileVm1 = vmIn(store1, "profile") {
+                    PersonalProfileViewModel(
+                        stack1.prefsRepo,
+                        com.daymark.app.core.profile.AndroidProfilePhotoStorage(
+                            ApplicationProvider.getApplicationContext(),
+                            testAppDispatchers,
+                        ),
+                    )
+                }
+                profileVm1.updateDisplayName("Samira Patel")
+                profileVm1.updateDailyTarget("8")
+                profileVm1.saveProfile()
+                profileVm1.uiState.first { it.savedEventToken == 1L }
 
-        // Session 2: Reopen brand-new file-backed DB and DataStore + fresh ViewModels
-        val db2 = openFileDb(context, dbFile)
-        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
-        val stack2 = createStack(db2, ds2)
-        val store2 = ViewModelStore()
+                val dashVm1 = vmIn(store1, "dash") {
+                    DashboardViewModel(
+                        stack1.taskRepo,
+                        stack1.prefsRepo,
+                        stack1.completeTask,
+                        stack1.undoCompletion,
+                        stack1.rescheduleTask,
+                        stack1.archiveTask,
+                        stack1.deleteTask,
+                        stack1.deleteRecurringTask,
+                        stack1.generateHorizon,
+                        stack1.reconcileReminders,
+                        stack1.reconcileStrictTracking,
+                        com.daymark.app.testutil.FakeHapticController(),
+                        stack1.classificationEngine,
+                        stack1.priorityEngine,
+                        timeProvider,
+                        com.daymark.app.testutil.FakeProfilePhotoStorage(),
+                        testAppDispatchers,
+                    )
+                }
+                val state1 = dashVm1.uiState.first { it.todayTasks.isNotEmpty() && it.profileInitials == "SP" }
+                assertEquals(1, state1.todayTasks.size)
+                assertEquals("Today Persistent Task", state1.todayTasks.first().title)
+                state1.todayTasks.first().id
+            } finally {
+                // Guarantee Session 1 coroutines, DataStore, Room DB, and executor threads are released
+                store1.clear()
+                scope1.coroutineContext.job.cancelAndJoin()
+                db1.close()
+                executor1.shutdown()
+                executor1.awaitTermination(5, TimeUnit.SECONDS)
+            }
 
-        val dashVm2 = vmIn(store2, "dash") {
-            DashboardViewModel(
-                stack2.taskRepo,
-                stack2.prefsRepo,
-                stack2.completeTask,
-                stack2.undoCompletion,
-                stack2.rescheduleTask,
-                stack2.archiveTask,
-                stack2.deleteTask,
-                stack2.deleteRecurringTask,
-                stack2.generateHorizon,
-                stack2.reconcileReminders,
-                stack2.reconcileStrictTracking,
-                com.daymark.app.testutil.FakeHapticController(),
-                stack2.classificationEngine,
-                stack2.priorityEngine,
-                timeProvider,
-            )
-        }
-        val reloadedDash = dashVm2.uiState.first { it.todayTasks.isNotEmpty() && it.profileName == "Samira Patel" }
-        assertEquals(1, reloadedDash.todayTasks.size)
-        assertEquals("Today Persistent Task", reloadedDash.todayTasks.first().title)
-        assertEquals("SP", reloadedDash.profileInitials)
+            // Session 2: Reopen brand-new file-backed DB and DataStore + fresh ViewModels
+            val executor2 = Executors.newFixedThreadPool(2)
+            val db2 = openFileDb(context, dbFile, executor2)
+            val scope2 = CoroutineScope(SupervisorJob() + mainDispatcher)
+            val store2 = ViewModelStore()
+            try {
+                val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
+                val stack2 = createStack(db2, ds2)
 
-        val themeVm2 = vmIn(store2, "theme") { AppThemeViewModel(stack2.prefsRepo) }
-        assertEquals(ThemeMode.DARK, themeVm2.themeMode.first { it == ThemeMode.DARK })
+                val dashVm2 = vmIn(store2, "dash") {
+                    DashboardViewModel(
+                        stack2.taskRepo,
+                        stack2.prefsRepo,
+                        stack2.completeTask,
+                        stack2.undoCompletion,
+                        stack2.rescheduleTask,
+                        stack2.archiveTask,
+                        stack2.deleteTask,
+                        stack2.deleteRecurringTask,
+                        stack2.generateHorizon,
+                        stack2.reconcileReminders,
+                        stack2.reconcileStrictTracking,
+                        com.daymark.app.testutil.FakeHapticController(),
+                        stack2.classificationEngine,
+                        stack2.priorityEngine,
+                        timeProvider,
+                        com.daymark.app.testutil.FakeProfilePhotoStorage(),
+                        testAppDispatchers,
+                    )
+                }
+                val reloadedDash = dashVm2.uiState.first { it.todayTasks.isNotEmpty() && it.profileName == "Samira Patel" }
+                assertEquals(1, reloadedDash.todayTasks.size)
+                assertEquals("Today Persistent Task", reloadedDash.todayTasks.first().title)
+                assertEquals("SP", reloadedDash.profileInitials)
 
-        // Edit task via recreated EditTaskViewModel and verify Dashboard Flow updates reactively
-        val editVm = vmIn(store2, "edit") {
-            EditTaskViewModel(
-                SavedStateHandle(mapOf("taskId" to todayTaskId)),
-                stack2.taskRepo,
-                stack2.updateTask,
-                stack2.editRecurring,
-                stack2.deleteTask,
-                stack2.deleteRecurringTask,
-                stack2.classificationEngine,
-                com.daymark.app.testutil.FakeHapticController(),
-                timeProvider,
-            )
-        }
-        val editLoaded = editVm.uiState.first { !it.isLoading }
-        assertEquals("Today Persistent Task", editLoaded.title)
-        editVm.updateTitle("Edited Persistent Task")
-        editVm.saveTask()
+                val themeVm2 = vmIn(store2, "theme") { AppThemeViewModel(stack2.prefsRepo) }
+                assertEquals(ThemeMode.DARK, themeVm2.themeMode.first { it == ThemeMode.DARK })
 
-        val afterEdit = dashVm2.uiState.first { it.todayTasks.any { t -> t.title == "Edited Persistent Task" } }
-        assertEquals(1, afterEdit.todayTasks.size)
+                // Edit task via recreated EditTaskViewModel and verify Dashboard Flow updates reactively
+                val editVm = vmIn(store2, "edit") {
+                    EditTaskViewModel(
+                        SavedStateHandle(mapOf("taskId" to todayTaskId)),
+                        stack2.taskRepo,
+                        stack2.updateTask,
+                        stack2.editRecurring,
+                        stack2.deleteTask,
+                        stack2.deleteRecurringTask,
+                        stack2.classificationEngine,
+                        com.daymark.app.testutil.FakeHapticController(),
+                        timeProvider,
+                    )
+                }
+                val editLoaded = editVm.uiState.first { !it.isLoading }
+                assertEquals("Today Persistent Task", editLoaded.title)
+                editVm.updateTitle("Edited Persistent Task")
+                editVm.saveTask()
 
-        // Archive and restore via TaskArchiveViewModel
-        dashVm2.archiveTask(todayTaskId)
-        val archiveVm = vmIn(store2, "archive") {
-            TaskArchiveViewModel(stack2.taskRepo, stack2.restoreTask, stack2.deleteTask, stack2.deleteRecurringTask)
-        }
-        val archivedList = archiveVm.archivedTasks.first { it.isNotEmpty() }
-        assertEquals("Edited Persistent Task", archivedList.first().title)
+                val afterEdit = dashVm2.uiState.first { it.todayTasks.any { t -> t.title == "Edited Persistent Task" } }
+                assertEquals(1, afterEdit.todayTasks.size)
 
-        archiveVm.restoreTask(todayTaskId)
-        val afterRestore = dashVm2.uiState.first { it.todayTasks.isNotEmpty() }
-        assertEquals("Edited Persistent Task", afterRestore.todayTasks.first().title)
+                // Archive and restore via TaskArchiveViewModel
+                dashVm2.archiveTask(todayTaskId)
+                val archiveVm = vmIn(store2, "archive") {
+                    TaskArchiveViewModel(stack2.taskRepo, stack2.restoreTask, stack2.deleteTask, stack2.deleteRecurringTask)
+                }
+                val archivedList = archiveVm.archivedTasks.first { it.isNotEmpty() }
+                assertEquals("Edited Persistent Task", archivedList.first().title)
 
-        // UpcomingViewModel shows future task and supports early completion + undo
-        val upcomingVm = vmIn(store2, "upcoming") {
-            UpcomingViewModel(
-                stack2.taskRepo,
-                stack2.recurrenceRepo,
-                stack2.completeTask,
-                stack2.undoCompletion,
-                stack2.rescheduleTask,
-                stack2.archiveTask,
-                stack2.deleteTask,
-                stack2.deleteRecurringTask,
-                stack2.classificationEngine,
-                stack2.priorityEngine,
-                timeProvider,
-            )
-        }
-        val upcomingState = upcomingVm.uiState.first { it.groups.isNotEmpty() }
-        assertEquals("Upcoming Persistent Task", upcomingState.groups.first().tasks.first().title)
-        val upcomingId = upcomingState.groups.first().tasks.first().id
+                archiveVm.restoreTask(todayTaskId)
+                val afterRestore = dashVm2.uiState.first { it.todayTasks.isNotEmpty() }
+                assertEquals("Edited Persistent Task", afterRestore.todayTasks.first().title)
 
-        upcomingVm.completeTask(upcomingId)
-        val afterUpcomingComplete = upcomingVm.uiState.first { it.groups.isEmpty() }
-        assertTrue(afterUpcomingComplete.groups.isEmpty())
+                // UpcomingViewModel shows future task and supports early completion + undo
+                val upcomingVm = vmIn(store2, "upcoming") {
+                    UpcomingViewModel(
+                        stack2.taskRepo,
+                        stack2.recurrenceRepo,
+                        stack2.completeTask,
+                        stack2.undoCompletion,
+                        stack2.rescheduleTask,
+                        stack2.archiveTask,
+                        stack2.deleteTask,
+                        stack2.deleteRecurringTask,
+                        stack2.classificationEngine,
+                        stack2.priorityEngine,
+                        timeProvider,
+                    )
+                }
+                val upcomingState = upcomingVm.uiState.first { it.groups.isNotEmpty() }
+                assertEquals("Upcoming Persistent Task", upcomingState.groups.first().tasks.first().title)
+                val upcomingId = upcomingState.groups.first().tasks.first().id
 
-        upcomingVm.undoCompletion(upcomingId)
-        val afterUpcomingUndo = upcomingVm.uiState.first { it.groups.isNotEmpty() }
-        assertEquals(1, afterUpcomingUndo.groups.size)
+                upcomingVm.completeTask(upcomingId)
+                val afterUpcomingComplete = upcomingVm.uiState.first { it.groups.isEmpty() }
+                assertTrue(afterUpcomingComplete.groups.isEmpty())
 
-        store2.clear()
-        db2.close()
-        scope2.coroutineContext.job.cancelAndJoin()
+                upcomingVm.undoCompletion(upcomingId)
+                val afterUpcomingUndo = upcomingVm.uiState.first { it.groups.isNotEmpty() }
+                assertEquals(1, afterUpcomingUndo.groups.size)
+            } finally {
+                store2.clear()
+                scope2.coroutineContext.job.cancelAndJoin()
+                db2.close()
+                executor2.shutdown()
+                executor2.awaitTermination(5, TimeUnit.SECONDS)
+            }
         }
     }
 
@@ -283,9 +315,25 @@ class FileBackedPersistenceAndViewModelTest {
         return provider[key, ViewModel::class.java as Class<T>]
     }
 
-    private fun openFileDb(context: Context, file: File): DaymarkDatabase =
+    private fun openFileDb(
+        context: Context,
+        file: File,
+        executor: ExecutorService,
+    ): DaymarkDatabase =
         Room.databaseBuilder(context, DaymarkDatabase::class.java, file.absolutePath)
             .addMigrations(*DatabaseMigrations.ALL_MIGRATIONS)
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .addCallback(
+                object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        // Robolectric's legacy sqlite4java defaults busy_timeout to 0ms (unlike
+                        // Android's SQLite framework which sets a non-zero busy timeout).
+                        db.query("PRAGMA busy_timeout = 10000;").close()
+                    }
+                },
+            )
+            .setQueryExecutor(executor)
+            .setTransactionExecutor(executor)
             .allowMainThreadQueries()
             .build()
 

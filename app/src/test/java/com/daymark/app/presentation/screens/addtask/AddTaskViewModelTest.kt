@@ -111,11 +111,15 @@ class AddTaskViewModelTest {
             ),
             timeProvider = timeProvider,
         )
+        val recurrenceEngine = RecurrenceEngine(timeProvider)
         vm = AddTaskViewModel(
-            createTaskUseCase = CreateTaskUseCase(taskRepository, RecurrenceEngine(timeProvider), reconcileReminders, reconcileStrictTracking, timeProvider),
+            createTaskUseCase = CreateTaskUseCase(taskRepository, recurrenceEngine, reconcileReminders, reconcileStrictTracking, timeProvider),
             preferencesRepository = prefsRepo,
             hapticController = FakeHapticController(),
             timeProvider = timeProvider,
+            createTasksBatchUseCase = com.daymark.app.domain.usecase.CreateTasksBatchUseCase(
+                taskRepository, recurrenceEngine, reconcileReminders, reconcileStrictTracking, timeProvider,
+            ),
         )
     }
 

@@ -44,6 +44,9 @@ import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.DaymarkTextField
 import com.daymark.app.presentation.components.ProfileAvatar
 import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.theme.DaymarkBorders
+import com.daymark.app.presentation.theme.DaymarkRadii
+import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 
 @Composable
@@ -119,10 +122,10 @@ fun PersonalProfileScreen(
                     ProfileAvatar(
                         photoUri = state.photoUri,
                         initials = initials,
-                        size = 80.dp,
+                        size = DaymarkSizes.AvatarLg,
                         initialsTextStyle = MaterialTheme.typography.displayMedium,
                         decodeBitmap = viewModel::decodeAvatarBitmap,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable(
@@ -228,10 +231,10 @@ fun PersonalProfileScreen(
                     onClick = viewModel::saveProfile,
                     enabled = !state.isProcessingPhoto && !state.isSaving,
                     interactionSource = saveInteraction,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(DaymarkRadii.Md),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(DaymarkSizes.ButtonHeight)
                         .daymarkPressFeedback(saveInteraction),
                 ) {
                     Text(
