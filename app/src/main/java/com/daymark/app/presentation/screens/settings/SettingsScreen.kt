@@ -30,8 +30,10 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,13 +48,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daymark.app.BuildConfig
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
+import com.daymark.app.presentation.components.ProfileAvatar
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.update.AppUpdateUiState
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    updateState: AppUpdateUiState = AppUpdateUiState(
+        currentVersionName = BuildConfig.VERSION_NAME,
+        currentVersionCode = BuildConfig.VERSION_CODE,
+    ),
+    onCheckForUpdates: () -> Unit = {},
+    onViewUpdateDetails: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenDailyProgress: () -> Unit,
     onOpenStrictTracking: () -> Unit,
@@ -127,19 +138,13 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = state.profileInitials,
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
-                                    }
-                                }
+                                ProfileAvatar(
+                                    photoUri = state.profilePhotoUri,
+                                    initials = state.profileInitials,
+                                    size = 48.dp,
+                                    initialsTextStyle = MaterialTheme.typography.headlineMedium,
+                                    decodeBitmap = viewModel::decodeAvatarBitmap,
+                                )
                                 Column {
                                     Text(
                                         text = state.profileDisplayName.ifBlank { "Local Profile" },
@@ -265,6 +270,92 @@ fun SettingsScreen(
                 }
 
                 item {
+                    SettingsGroup(title = "APP UPDATES") {
+                        val updateSubtitle = when {
+                            updateState.isChecking -> "Checking GitHub Releases…"
+                            updateState.statusMessage != null -> updateState.statusMessage
+                            updateState.availableRelease != null -> "Update available: v${updateState.availableRelease.versionName}"
+                            else -> "Check GitHub Releases for newer Daymark builds"
+                        }
+                        val updateInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .daymarkPressFeedback(
+                                    interactionSource = updateInteraction,
+                                    pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
+                                )
+                                .daymarkPointerHoverOverlay(
+                                    interactionSource = updateInteraction,
+                                    shape = RectangleShape,
+                                )
+                                .clickable(
+                                    enabled = !updateState.isChecking,
+                                    interactionSource = updateInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = onCheckForUpdates,
+                                )
+                                .padding(DaymarkSpacing.GutterMd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column {
+                                    Text(
+                                        text = "Check for Updates",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = updateSubtitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (updateState.statusIsError) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+                            if (updateState.isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (updateState.availableRelease != null && !updateState.isChecking) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            SettingsNavRow(
+                                icon = Icons.Outlined.SystemUpdate,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = "View Update Details (v${updateState.availableRelease.versionName})",
+                                subtitle = "See release notes and install instructions",
+                                onClick = onViewUpdateDetails,
+                            )
+                        }
+                    }
+                }
+
+                item {
                     SettingsGroup(title = "DATA & ABOUT") {
                         SettingsNavRow(
                             icon = Icons.Outlined.Storage,
@@ -289,7 +380,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "v2.4.0",
+                                    text = "v${BuildConfig.VERSION_NAME}",
                                     style = DaymarkMonoTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

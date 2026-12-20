@@ -1,10 +1,12 @@
 package com.daymark.app.presentation.screens.profile
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.daymark.app.presentation.motion.daymarkPressFeedback
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,11 +36,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.presentation.components.DaymarkSectionCard
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.DaymarkTextField
+import com.daymark.app.presentation.components.ProfileAvatar
+import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkSpacing
 
 @Composable
@@ -63,6 +69,27 @@ fun PersonalProfileScreen(
         .joinToString("") { it.first().uppercaseChar().toString() }
         .ifBlank { "DM" }
 
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { selectedUri ->
+        if (selectedUri != null) {
+            viewModel.onPhotoSelected(selectedUri.toString())
+        } else {
+            viewModel.onPhotoSelectionCancelled()
+        }
+    }
+
+    val openLocalPhotoPicker: () -> Unit = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    val handleBack: () -> Unit = {
+        viewModel.discardStagedChanges()
+        onBack()
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -74,7 +101,7 @@ fun PersonalProfileScreen(
         ) {
             DaymarkSubScreenHeader(
                 title = "Personal Profile",
-                onBackClick = onBack,
+                onBackClick = handleBack,
             )
 
             Column(
@@ -89,49 +116,73 @@ fun PersonalProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ProfileAvatar(
+                        photoUri = state.photoUri,
+                        initials = initials,
+                        size = 80.dp,
+                        initialsTextStyle = MaterialTheme.typography.displayMedium,
+                        decodeBitmap = viewModel::decodeAvatarBitmap,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.size(80.dp),
-                    ) {
-                        val reducedMotion = com.daymark.app.presentation.motion.LocalReducedMotion.current
-                        Box(contentAlignment = Alignment.Center) {
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = initials,
-                                transitionSpec = {
-                                    androidx.compose.animation.ContentTransform(
-                                        targetContentEnter = if (reducedMotion) {
-                                            androidx.compose.animation.EnterTransition.None
-                                        } else {
-                                            androidx.compose.animation.fadeIn(
-                                                com.daymark.app.presentation.motion.DaymarkMotionTokens.specSmall(false),
-                                            )
-                                        },
-                                        initialContentExit = if (reducedMotion) {
-                                            androidx.compose.animation.ExitTransition.None
-                                        } else {
-                                            androidx.compose.animation.fadeOut(
-                                                com.daymark.app.presentation.motion.DaymarkMotionTokens.specMicro(false),
-                                            )
-                                        },
-                                    )
-                                },
-                                label = "profileInitials",
-                            ) { textInitials ->
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = !state.isProcessingPhoto && !state.isSaving,
+                                onClick = openLocalPhotoPicker,
+                            ),
+                    )
+                    if (state.isProcessingPhoto) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = "Processing photo…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = openLocalPhotoPicker,
+                                enabled = !state.isSaving,
+                            ) {
                                 Text(
-                                    text = textInitials,
-                                    style = MaterialTheme.typography.displayMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    text = if (state.photoUri.isNullOrBlank()) {
+                                        "Choose Local Photo"
+                                    } else {
+                                        "Change Local Photo"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
+                            }
+                            if (!state.photoUri.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = viewModel::removePhoto,
+                                    enabled = !state.isSaving,
+                                ) {
+                                    Text(
+                                        text = "Remove",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
                         }
                     }
-                    TextButton(onClick = {}) {
+                    state.photoErrorMessage?.let { errorMessage ->
                         Text(
-                            text = "Change Local Photo",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
@@ -175,6 +226,7 @@ fun PersonalProfileScreen(
                 val saveInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = viewModel::saveProfile,
+                    enabled = !state.isProcessingPhoto && !state.isSaving,
                     interactionSource = saveInteraction,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -182,7 +234,10 @@ fun PersonalProfileScreen(
                         .height(48.dp)
                         .daymarkPressFeedback(saveInteraction),
                 ) {
-                    Text("Save Profile", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (state.isSaving) "Saving…" else "Save Profile",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }

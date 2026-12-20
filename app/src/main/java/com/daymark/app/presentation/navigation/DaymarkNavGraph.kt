@@ -44,6 +44,8 @@ import com.daymark.app.presentation.screens.tracking.StrictTrackingViewModel
 import com.daymark.app.presentation.screens.upcoming.UpcomingTasksScreen
 import com.daymark.app.presentation.screens.upcoming.UpcomingViewModel
 import com.daymark.app.presentation.theme.AppThemeViewModel
+import com.daymark.app.presentation.update.AppUpdateViewModel
+import com.daymark.app.presentation.update.UpdateModalHosts
 
 @Composable
 fun DaymarkNavHostApp(
@@ -56,6 +58,8 @@ fun DaymarkNavHostApp(
     val showBottomBar = currentRoute in DaymarkRoute.bottomBarRoutes
 
     val dashboardViewModel: DashboardViewModel = hiltViewModel()
+    val appUpdateViewModel: AppUpdateViewModel = hiltViewModel()
+    val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
     val selectedTheme by themeViewModel.themeMode.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -63,11 +67,22 @@ fun DaymarkNavHostApp(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 dashboardViewModel.refreshTimeClassification()
+                appUpdateViewModel.onAppLaunchedOrResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    UpdateModalHosts(
+        state = updateState,
+        onDismissPopup = appUpdateViewModel::dismissUpdateDialog,
+        onViewDetails = appUpdateViewModel::openReleaseDetails,
+        onCloseDetails = appUpdateViewModel::closeReleaseDetails,
+        onUpdateNow = appUpdateViewModel::startUpdateNow,
+        onCancelDownload = appUpdateViewModel::cancelDownload,
+        onOpenPermissionSettings = appUpdateViewModel::openInstallPermissionSettings,
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -194,6 +209,9 @@ fun DaymarkNavHostApp(
                 val settingsViewModel: SettingsViewModel = hiltViewModel()
                 SettingsScreen(
                     viewModel = settingsViewModel,
+                    updateState = updateState,
+                    onCheckForUpdates = { appUpdateViewModel.checkForUpdates(isManual = true) },
+                    onViewUpdateDetails = appUpdateViewModel::openReleaseDetails,
                     onOpenProfile = { navController.navigate(DaymarkRoute.PersonalProfile.route) },
                     onOpenDailyProgress = { navController.navigate(DaymarkRoute.DailyProgress.route) },
                     onOpenStrictTracking = { navController.navigate(DaymarkRoute.StrictTracking.route) },

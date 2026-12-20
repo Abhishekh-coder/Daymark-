@@ -2,7 +2,7 @@
 
 Daymark is a native, offline-first Android personal to-do and productivity application built with Kotlin, Jetpack Compose, Material 3, Room/SQLite, DataStore, Hilt, WorkManager, and `AlarmManager`.
 
-Core task management works **100% offline** with no `INTERNET` permission, no account, no cloud backend, and no telemetry SDKs.
+Core task management works **100% offline** with no account, no cloud backend, and no telemetry SDKs. Starting in **v2.4.1**, Daymark declares `INTERNET` and `REQUEST_INSTALL_PACKAGES` solely for optional GitHub Releases update discovery and user-approved in-place APK updates.
 
 ## Current Baseline Version
 
@@ -38,7 +38,7 @@ Full instructions and SHA-256 verification steps: [Installation Guide](docs/INST
 
 ## Automatic Update Notifications (Obtainium)
 
-Daymark uses **Obtainium** + **GitHub Releases** for free update notifications with no custom in-app downloader or silent installer:
+Daymark supports both built-in **GitHub Releases** update checks (**Settings → Check for Updates**, plus throttled launch/resume prompts starting in v2.4.1) and **Obtainium** with user-approved Android Package Installer updates:
 
 1. Install [Obtainium](https://github.com/ImranR98/Obtainium/releases).
 2. Add `https://github.com/Abhishekh-coder/Daymark-` as a GitHub app source.
@@ -56,7 +56,7 @@ Full setup steps: [Update Guide](docs/UPDATE_GUIDE.md).
 
 ## Privacy & Security
 
-- Zero `INTERNET` or `USE_EXACT_ALARM` permissions in `AndroidManifest.xml`.
+- `INTERNET` and `REQUEST_INSTALL_PACKAGES` are used solely for read-only GitHub Releases update checks and verified APK installation (`USE_EXACT_ALARM` remains absent).
 - Zero analytics, ad, crash-reporting, or networking SDKs in release dependencies.
 - Release signing keys and credentials are kept strictly outside the repository — see [Signing & Security](docs/SIGNING_SECURITY.md) and [Distribution & Privacy Audit](docs/DISTRIBUTION_AND_PRIVACY_AUDIT.md).
 

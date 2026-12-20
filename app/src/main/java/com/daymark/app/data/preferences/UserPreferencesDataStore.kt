@@ -6,12 +6,14 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.daymark.app.domain.model.ReminderLeadTime
 import com.daymark.app.domain.model.ThemeMode
 import com.daymark.app.domain.model.UserPreferences
 import com.daymark.app.domain.repository.ObsoleteAlarmCancelTarget
+import com.daymark.app.domain.update.UpdatePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -39,6 +41,8 @@ class UserPreferencesDataStore @Inject constructor(
         val DAILY_TASK_TARGET = intPreferencesKey("daily_task_target")
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
         val PENDING_OBSOLETE_ALARM_CANCELS = stringSetPreferencesKey("pending_obsolete_alarm_cancels")
+        val LAST_UPDATE_CHECK_EPOCH_MS = longPreferencesKey("last_update_check_epoch_ms")
+        val DISMISSED_UPDATE_VERSION_CODE = intPreferencesKey("dismissed_update_version_code")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -175,6 +179,35 @@ class UserPreferencesDataStore @Inject constructor(
             } else {
                 prefs[Keys.PENDING_OBSOLETE_ALARM_CANCELS] = remaining
             }
+        }
+    }
+
+    val updatePreferencesFlow: Flow<UpdatePreferences> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            UpdatePreferences(
+                lastCheckEpochMs = prefs[Keys.LAST_UPDATE_CHECK_EPOCH_MS],
+                dismissedVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION_CODE],
+            )
+        }
+
+    suspend fun getUpdatePreferences(): UpdatePreferences = updatePreferencesFlow.first()
+
+    suspend fun recordUpdateCheck(epochMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_EPOCH_MS] = epochMs
+        }
+    }
+
+    suspend fun dismissUpdateVersion(versionCode: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_UPDATE_VERSION_CODE] = versionCode
         }
     }
 }

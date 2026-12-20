@@ -1,6 +1,6 @@
 # Daymark — Release Process
 
-Daymark is distributed for free directly through **GitHub Releases** as a signed, non-debuggable APK. Testers receive update notifications automatically through **Obtainium** and approve in-place installation through the standard **Android Package Installer**.
+Daymark is distributed for free directly through **GitHub Releases** as a signed, non-debuggable APK. Starting in **v2.4.1**, Daymark includes an optional in-app update checker (GitHub Releases API) and also remains compatible with **Obtainium**. All updates are approved by the user through the standard **Android Package Installer**.
 
 No Google Play Console, Firebase App Distribution, paid hosting, or custom backend is used.
 
@@ -10,8 +10,8 @@ Keep `applicationId` permanently set to `com.daymark.app`.
 
 | `versionName` | `versionCode` | Notes |
 |---|---|---|
-| `2.4.0` (current baseline) | `1` | Pre-distribution build baseline |
-| `2.4.1` (next recommended patch) | `241` | Adopt `MAJOR * 100 + MINOR * 10 + PATCH` (strictly higher than `1`) |
+| `2.4.0` | `1` | Pre-distribution build baseline |
+| `2.4.1` | `241` | First public release with four fixes & in-app update discovery (`MAJOR * 100 + MINOR * 10 + PATCH`) |
 | `2.5.0` | `250` | Minor feature release |
 | `3.0.0` | `300` | Major release |
 
@@ -67,9 +67,13 @@ Do not publish until the owner explicitly approves the release.
 1. Tag the verified release commit:
    - Tag: `v<versionName>` (e.g., `v2.4.1`)
    - Release title: `Daymark <versionName>` (e.g., `Daymark 2.4.1`)
-2. Upload exactly these release assets (never commit APKs into Git history):
+2. Upload exactly these three release assets (never commit APKs into Git history):
    - `Daymark-<versionName>.apk`
    - `SHA256SUMS.txt`
+   - `version-info.json` — required by Daymark's in-app updater for authoritative `versionCode` comparison:
+     ```json
+     {"versionName":"<versionName>","versionCode":<versionCode>,"applicationId":"com.daymark.app"}
+     ```
 3. Include in the release description:
    - New features, bug fixes, and improvements
    - Known issues / limitations

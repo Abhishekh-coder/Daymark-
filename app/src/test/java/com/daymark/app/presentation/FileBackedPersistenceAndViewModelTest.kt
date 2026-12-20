@@ -127,7 +127,15 @@ class FileBackedPersistenceAndViewModelTest {
         val themeVm1 = vmIn(store1, "theme") { AppThemeViewModel(stack1.prefsRepo) }
         themeVm1.setThemeMode(ThemeMode.DARK)
 
-        val profileVm1 = vmIn(store1, "profile") { PersonalProfileViewModel(stack1.prefsRepo) }
+        val profileVm1 = vmIn(store1, "profile") {
+            PersonalProfileViewModel(
+                stack1.prefsRepo,
+                com.daymark.app.core.profile.AndroidProfilePhotoStorage(
+                    ApplicationProvider.getApplicationContext(),
+                    com.daymark.app.core.common.AppDispatchers(mainDispatcher, mainDispatcher, mainDispatcher),
+                ),
+            )
+        }
         profileVm1.updateDisplayName("Samira Patel")
         profileVm1.updateDailyTarget("8")
         profileVm1.saveProfile()

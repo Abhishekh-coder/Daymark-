@@ -1,6 +1,10 @@
-# Daymark — Update Guide (Obtainium & Manual Updates)
+# Daymark — Update Guide (In-App Updates, Obtainium & Manual Updates)
 
-Daymark does **not** include a custom in-app APK downloader or silent installer. Updates are delivered through official **GitHub Releases**, discovered automatically by **Obtainium**, and installed only after you confirm them in Android Package Installer.
+Starting with **v2.4.1**, Daymark checks **GitHub Releases** automatically (throttled to every 6 hours on launch/resume) and manually via **Settings → Check for Updates**. Updates are verified against `SHA256SUMS.txt`, checked for package ID and signing certificate match, and installed only after you confirm them in Android Package Installer.
+
+> **Upgrading from v2.4.0 or earlier:** Older builds distributed before v2.4.1 do **not** include the in-app updater. Existing users must install **v2.4.1** once manually (or through Obtainium) without uninstalling; all subsequent releases (**v2.4.2+**) will notify them inside Daymark.
+
+Daymark also remains compatible with **Obtainium** if you prefer external background update notifications.
 
 ## Recommended: Set Up Obtainium for Update Notifications
 
@@ -27,7 +31,7 @@ Daymark does **not** include a custom in-app APK downloader or silent installer.
 
 **Yes**, as long as both your existing installation and the new APK are signed with the same official Daymark release certificate and `versionCode` increases. Your tasks, recurring series, history, analytics, and settings remain intact on your device.
 
-> **Best practice:** Before major updates, consider saving a quick encrypted `.daymark` backup via **Settings → Data & Backup → Create Local Backup (.daymark)**.
+> **Best practice:** Before major updates, consider saving a quick encrypted `.daymark` backup via **Settings → Data & Backup → Create Local Backup (.daymark)**. Note: current encrypted backups store only the local `profilePhotoUri` reference (not raw image bytes), so cross-device restores do not transfer profile photos and fall back to initials.
 
 ## Manual Updates (Without Obtainium)
 

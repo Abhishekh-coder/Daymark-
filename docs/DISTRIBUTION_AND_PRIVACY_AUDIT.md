@@ -1,8 +1,8 @@
 # Daymark — V1 Distribution, Privacy & Signing Operations Audit
 
 **Phase:** Phase 10 (V1 Distribution Readiness & Physical-Device Validation)  
-**Application Identity:** `com.daymark.app` (`versionCode = 1`, `versionName = 2.4.0`, `minSdk = 26`, `targetSdk = 35`, non-debuggable)  
-**Release Database & Architecture:** Room V2 (`daymark.db`), Jetpack DataStore (`daymark_preferences.preferences_pb`), offline-only (`NoOpCloudSyncGateway`), zero `INTERNET` permission.
+**Application Identity:** `com.daymark.app` (`versionCode = 241`, `versionName = 2.4.1`, `minSdk = 26`, `targetSdk = 35`, non-debuggable)  
+**Release Database & Architecture:** Room V2 (`daymark.db`), Jetpack DataStore (`daymark_preferences.preferences_pb`), local-first task storage (`NoOpCloudSyncGateway`). Starting in v2.4.1, `INTERNET` and `REQUEST_INSTALL_PACKAGES` are declared strictly for optional GitHub Releases update discovery and user-approved APK installation.
 
 ---
 
@@ -20,13 +20,15 @@ Evidence verified directly from [AndroidManifest.xml](../app/src/main/AndroidMan
 | `android.permission.WAKE_LOCK` | Transitive merge from `androidx.work:work-runtime:2.9.1` | Held briefly by WorkManager `SystemJobService` / `ForceStopRunnable` while running deferrable analytics rollover. |
 | `android.permission.FOREGROUND_SERVICE` | Transitive merge from `androidx.work:work-runtime:2.9.1` | Declared by WorkManager library for `SystemForegroundService`; Daymark workers never start foreground services. |
 | `com.daymark.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Transitive merge from `androidx.core:core:1.15.0` | Signature-level internal broadcast guard (`protectionLevel="signature"`). |
-| `android.permission.INTERNET` | **ABSENT** | Verified absent from source and merged release manifests; Android OS network sandbox denies socket creation. |
+| `android.permission.INTERNET` | Daymark manifest (added in v2.4.1) | Used strictly by `GitHubUpdateApiClient` to query public GitHub Releases (`api.github.com`) and download verified release APKs (`github.com` / `objects.githubusercontent.com` / `release-assets.githubusercontent.com`) over HTTPS. Zero task, profile, analytics, or device telemetry is transmitted. |
+| `android.permission.REQUEST_INSTALL_PACKAGES` | Daymark manifest (added in v2.4.1) | Allows Daymark to hand off a SHA-256-verified update APK to Android Package Installer after explicit user consent. Restricted on Google Play; intended for direct GitHub Releases distribution. |
 | `android.permission.USE_EXACT_ALARM` | **ABSENT** | Avoided intentionally so user consent governs exact alarms via `SCHEDULE_EXACT_ALARM`. |
 
 ### Backup & Data Flow Summary
 
 - **OS Auto Backup:** `android:allowBackup="false"` in [AndroidManifest.xml](../app/src/main/AndroidManifest.xml) disables Android Auto Backup (`adb backup` / cloud key-value/drive auto-backup) of app-private SQLite (`daymark.db`) and DataStore (`daymark_preferences.preferences_pb`). **Pre-store review note:** On Android 12+ (API 31+), Device-to-Device (D2D) transfers can inspect `android:dataExtractionRules` separately from `android:allowBackup`; owner should confirm whether explicit `dataExtractionRules` XML should be added if D2D exclusion confirmation is desired.
-- **On-Device Data Flows:** All task series, occurrences, recurrence rules, lifecycle events, reminders, daily snapshots, preferences, and local profile fields (`profileDisplayName`, `profilePhotoUri`, `dailyTaskTarget`) remain strictly inside app-sandboxed Room/DataStore storage.
+- **On-Device Data Flows:** All task series, occurrences, recurrence rules, lifecycle events, reminders, daily snapshots, preferences, and local profile fields (`profileDisplayName`, `profilePhotoUri`, `dailyTaskTarget`) remain strictly inside app-sandboxed Room/DataStore storage. Confirmed local profile photos are copied into `filesDir/profile/` (temporary picks live in `cacheDir/profile-staging/` and are discarded if unsaved).
+- **Backup Profile-Photo Limitation:** Encrypted `.daymark` backups serialize only the `profilePhotoUri` string reference, **not** raw image bytes. In-place app updates and same-device restores retain the photo while the file exists locally; cross-device restores do **not** transfer profile photo bytes and fall back to initials.
 - **User-Initiated Export:** Triggered solely via Android Storage Access Framework (`CreateDocument` / `OpenDocument`) into `.daymark` files (passphrase-encrypted AES-256-GCM, PBKDF2-HMAC-SHA256 `600,000` iterations, 9-field canonical AAD) or read-only RFC-4180 `.csv` files. Once exported via SAF, storage/sync of that exported file is controlled by the user and their chosen document provider.
 
 ---
@@ -46,7 +48,7 @@ Verified via `.\gradlew.bat :app:dependencies --configuration releaseRuntimeClas
 
 | Data Safety / Policy Area | Factual Technical Observation | Status / Owner Action |
 |---|---|---|
-| **Data Collection / Off-Device Transmission** | App transmits zero data off-device (`0` network SDKs, `0` `INTERNET`, `NoOpCloudSyncGateway`). All user-created tasks/profile/settings remain local on-device unless user manually exports via SAF. | Technical finding: No off-device collection. **(Owner Confirmation Required in Play Console Data Safety form)** |
+| **Data Collection / Off-Device Transmission** | Core task/profile/settings data remains 100% local (`NoOpCloudSyncGateway`, `0` telemetry/analytics/ad SDKs). As of v2.4.1, `INTERNET` is declared solely for public read-only GitHub Releases update checks and APK downloads (`api.github.com` / GitHub release asset hosts). | Technical finding updated for v2.4.1. **(Owner Confirmation Required in Play Console Data Safety form)** |
 | **Data Sharing with Third Parties** | App shares zero data with third parties. If user exports a `.daymark` or `.csv` via SAF to a third-party cloud provider, that action is user-initiated via OS DocumentsUI. | Technical finding: Zero third-party SDK sharing. **(Owner Confirmation Required)** |
 | **Encryption & Security Practices** | Portable `.daymark` backups use AES-256-GCM + PBKDF2-HMAC-SHA256 (`600,000` iterations, 9-field canonical AAD). Local `daymark.db` uses standard OS file sandboxing (`allowBackup="false"`), **not** SQLCipher at-rest encryption. | Technical finding verified. **(Owner Confirmation Required for Play Data Safety security answers)** |
 | **`SCHEDULE_EXACT_ALARM` Policy** | Required for user-configured local reminders (`AlarmScheduler`); falls back to inexact `setAndAllowWhileIdle` if denied/revoked and opens settings on prompt. | **Outstanding Store Declaration:** Play Console **Alarms and Reminders / Exact Alarm** policy justification must be confirmed by owner for targetSdk `35`. |
