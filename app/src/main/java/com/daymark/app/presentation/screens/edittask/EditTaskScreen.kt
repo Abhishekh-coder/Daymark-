@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +66,7 @@ import com.daymark.app.presentation.components.RecurrenceConfigurationContent
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -140,6 +143,7 @@ fun EditTaskScreen(
                 },
             )
 
+            val layoutSpec = rememberDaymarkLayoutSpec()
             when {
                 state.isLoading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -150,10 +154,15 @@ fun EditTaskScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(DaymarkSpacing.GutterMd),
+                            .padding(
+                                horizontal = layoutSpec.horizontalGutter,
+                                vertical = DaymarkSpacing.GutterMd,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        DaymarkSectionCard {
+                        DaymarkSectionCard(
+                            modifier = Modifier.widthIn(max = layoutSpec.maxContentWidth),
+                        ) {
                             Text(
                                 text = "Task not found",
                                 style = MaterialTheme.typography.titleMedium,
@@ -171,14 +180,25 @@ fun EditTaskScreen(
                     }
                 }
                 else -> {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .imePadding()
-                            .padding(DaymarkSpacing.GutterMd),
-                        verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = layoutSpec.maxContentWidth)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .imePadding()
+                                .padding(
+                                    horizontal = layoutSpec.horizontalGutter,
+                                    vertical = DaymarkSpacing.GutterMd,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                        ) {
                         DaymarkSectionCard {
                             Text(
                                 text = "Task Details",
@@ -372,7 +392,7 @@ fun EditTaskScreen(
                                 OutlinedButton(
                                     onClick = handleExitRequest,
                                     interactionSource = cancelInteraction,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = CircleShape,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = DaymarkSizes.ButtonHeight)
@@ -388,7 +408,7 @@ fun EditTaskScreen(
                                     },
                                     enabled = !state.isSaving,
                                     interactionSource = saveInteraction,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = CircleShape,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = DaymarkSizes.ButtonHeight)
@@ -404,7 +424,7 @@ fun EditTaskScreen(
                             OutlinedButton(
                                 onClick = { showDeleteDialog = true },
                                 interactionSource = deleteInteraction,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = CircleShape,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -417,6 +437,7 @@ fun EditTaskScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
                         }
                     }
                 }

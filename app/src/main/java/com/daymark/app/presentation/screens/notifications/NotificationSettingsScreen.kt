@@ -221,7 +221,7 @@ fun NotificationSettingsContent(
                                     )
                                     OutlinedButton(
                                         onClick = onOpenExactAlarmSettings,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(text = "Allow Exact Alarms")
@@ -251,7 +251,7 @@ fun NotificationSettingsContent(
                                 )
                                 OutlinedButton(
                                     onClick = onOpenBatteryOptimizationSettings,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
                                 ) {
                                     Text(text = "Battery")
                                 }
@@ -261,9 +261,8 @@ fun NotificationSettingsContent(
                         if (!state.channelSoundEnabled || !state.channelImportanceSufficient) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -283,7 +282,7 @@ fun NotificationSettingsContent(
                                     )
                                     OutlinedButton(
                                         onClick = onOpenReminderChannelSettings,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(text = "Open Channel Sound Settings")
@@ -317,7 +316,7 @@ fun NotificationSettingsContent(
 
                         OutlinedButton(
                             onClick = onSendTestNotification,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(text = "Send Test Notification")

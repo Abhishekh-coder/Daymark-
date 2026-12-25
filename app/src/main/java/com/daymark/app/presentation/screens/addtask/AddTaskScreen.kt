@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -87,6 +89,7 @@ import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.motion.daymarkValidationShake
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -253,221 +256,235 @@ fun AddTaskScreen(
                 },
             )
 
-            AddTaskModeToggle(
-                selectedMode = mode,
-                onSelectMode = {
-                    dismissKeyboard()
-                    viewModel.selectMode(it)
-                },
-                modifier = Modifier.padding(
-                    horizontal = DaymarkSpacing.GutterMd,
-                    vertical = 8.dp,
-                ),
-            )
-
-            if (mode == AddTaskMode.BULK) {
-                BulkAddStageIndicator(
-                    currentStage = bulkState.currentStage,
-                    onStageClick = { target ->
-                        dismissKeyboard()
-                        viewModel.goToBulkStage(target)
-                    },
-                    modifier = Modifier.padding(
-                        horizontal = DaymarkSpacing.GutterMd,
-                        vertical = 4.dp,
-                    ),
-                )
-                BulkAddBody(
-                    bulkState = bulkState,
-                    today = state.dueDate,
-                    onRawInputChange = viewModel::updateBulkRawInput,
-                    onSelectSharedPriority = viewModel::selectBulkSharedPriority,
-                    onSelectSharedDueDate = viewModel::selectBulkSharedDueDate,
-                    onSelectSharedDueTime = viewModel::selectBulkSharedDueTime,
-                    onSharedRepeatToggle = viewModel::setBulkSharedRepeatEnabled,
-                    onSelectSharedFrequency = viewModel::selectBulkSharedRecurrenceFrequency,
-                    onToggleSharedWeekday = viewModel::toggleBulkSharedWeekday,
-                    onSelectSharedDayOfMonth = viewModel::selectBulkSharedDayOfMonth,
-                    onSharedLastDayToggle = viewModel::setBulkSharedLastDayOfMonth,
-                    onSharedReminderToggle = viewModel::setBulkSharedReminderEnabled,
-                    onSelectSharedLeadTime = viewModel::selectBulkSharedReminderLeadTime,
-                    onEditItemTitle = viewModel::updateBulkItemTitle,
-                    onEditItemDescription = viewModel::updateBulkItemDescription,
-                    onRemoveItem = viewModel::removeBulkItem,
-                    onToggleItemExpanded = viewModel::toggleBulkItemExpanded,
-                    onSetItemPriorityOverride = viewModel::setBulkItemPriorityOverride,
-                    onSetItemDueDateOverride = viewModel::setBulkItemDueDateOverride,
-                    onSetItemDueTimeOverride = viewModel::setBulkItemDueTimeOverride,
-                    onSetItemRecurrenceOverride = viewModel::setBulkItemRecurrenceOverride,
-                    onToggleItemWeekdayOverride = viewModel::toggleBulkItemWeekdayOverride,
-                    onSetItemDayOfMonthOverride = viewModel::setBulkItemDayOfMonthOverride,
-                    onSetItemLastDayOverride = viewModel::setBulkItemLastDayOverride,
-                    onClearItemOverrides = viewModel::clearBulkItemOverrides,
-                    onSetItemReminderOverride = viewModel::setBulkItemReminderOverride,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                BulkAddBottomBar(
-                    bulkState = bulkState,
-                    onBack = {
-                        dismissKeyboard()
-                        viewModel.goToPreviousBulkStage()
-                    },
-                    onCancel = {
-                        dismissKeyboard()
-                        viewModel.resetBulkForm()
-                        onCancel()
-                    },
-                    onNext = {
-                        dismissKeyboard()
-                        viewModel.goToNextBulkStage()
-                    },
-                    onCreateBatch = {
-                        dismissKeyboard()
-                        viewModel.saveBulkTasks()
-                    },
-                )
-                return@Column
-            }
-
-            StackedStageIndicator(
-                currentStage = state.currentStage,
-                onStageClick = { target ->
-                    dismissKeyboard()
-                    viewModel.setStage(target)
-                    scope.launch {
-                        if (reducedMotion) {
-                            pagerState.scrollToPage(target.index)
-                        } else {
-                            pagerState.animateScrollToPage(
-                                page = target.index,
-                                animationSpec = DaymarkMotionTokens.specScreenEnter(false),
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier.padding(
-                    horizontal = DaymarkSpacing.GutterMd,
-                    vertical = DaymarkSpacing.GutterSm,
-                ),
-            )
-
-            HorizontalPager(
-                state = pagerState,
+            val layoutSpec = rememberDaymarkLayoutSpec()
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-            ) { page ->
-                when (AddTaskStage.entries[page]) {
-                    AddTaskStage.DETAILS -> StageDetailsPage(
-                        state = state,
-                        externalShakeSignal = titleShakeSignal,
-                        onTitleChange = viewModel::updateTitle,
-                        onDescriptionChange = viewModel::updateDescription,
-                    )
-                    AddTaskStage.PRIORITY -> StagePriorityPage(
-                        state = state,
-                        onSelectPriority = viewModel::selectPriority,
-                    )
-                    AddTaskStage.SCHEDULE -> StageScheduleRecurrencePage(
-                        state = state,
-                        onSelectDate = viewModel::updateDueDate,
-                        onSelectStartTime = viewModel::updateStartTime,
-                        onSelectEndTime = viewModel::updateEndTime,
-                        onSelectDueTime = viewModel::updateDueTime,
-                        onRepeatToggle = viewModel::setRepeatEnabled,
-                        onSelectFrequency = viewModel::selectRecurrenceFrequency,
-                        onToggleWeekday = viewModel::toggleWeekday,
-                        onSelectDayOfMonth = viewModel::selectDayOfMonth,
-                        onLastDayOfMonthToggle = viewModel::setLastDayOfMonth,
-                    )
-                    AddTaskStage.REMINDER -> StageReminderSavePage(
-                        state = state,
-                        onReminderToggle = viewModel::setReminderEnabled,
-                        onSelectLeadTime = viewModel::selectReminderLeadTime,
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = DaymarkSpacing.GutterMd, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                val secondaryInteraction = remember { MutableInteractionSource() }
-                val primaryInteraction = remember { MutableInteractionSource() }
-                if (state.currentStage.index > 0) {
-                    OutlinedButton(
-                        onClick = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = layoutSpec.maxContentWidth)
+                        .fillMaxWidth(),
+                ) {
+                    AddTaskModeToggle(
+                        selectedMode = mode,
+                        onSelectMode = {
                             dismissKeyboard()
-                            viewModel.goToPreviousStage()
+                            viewModel.selectMode(it)
                         },
-                        interactionSource = secondaryInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .daymarkPressFeedback(secondaryInteraction),
-                    ) {
-                        Text("Back", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = {
-                            dismissKeyboard()
-                            viewModel.resetForm()
-                            onCancel()
-                        },
-                        interactionSource = secondaryInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .daymarkPressFeedback(secondaryInteraction),
-                    ) {
-                        Text("Cancel", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                        modifier = Modifier.padding(
+                            horizontal = layoutSpec.horizontalGutter,
+                            vertical = 8.dp,
+                        ),
+                    )
 
-                if (state.currentStage != AddTaskStage.REMINDER) {
-                    Button(
-                        onClick = {
-                            if (state.currentStage == AddTaskStage.DETAILS && state.title.isBlank()) {
-                                titleShakeSignal++
-                            } else {
+                    if (mode == AddTaskMode.BULK) {
+                        BulkAddStageIndicator(
+                            currentStage = bulkState.currentStage,
+                            onStageClick = { target ->
                                 dismissKeyboard()
-                            }
-                            viewModel.goToNextStage()
-                        },
-                        interactionSource = primaryInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .daymarkPressFeedback(primaryInteraction),
-                    ) {
-                        Text("Next", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    Button(
-                        onClick = viewModel::saveTask,
-                        enabled = !state.isSaving,
-                        interactionSource = primaryInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .daymarkPressFeedback(primaryInteraction, enabled = !state.isSaving),
-                    ) {
-                        Text(
-                            text = if (state.isSaving) "Saving..." else "Save Task",
-                            style = MaterialTheme.typography.labelLarge,
+                                viewModel.goToBulkStage(target)
+                            },
+                            modifier = Modifier.padding(
+                                horizontal = layoutSpec.horizontalGutter,
+                                vertical = 4.dp,
+                            ),
                         )
+                        BulkAddBody(
+                            bulkState = bulkState,
+                            today = state.dueDate,
+                            onRawInputChange = viewModel::updateBulkRawInput,
+                            onSelectSharedPriority = viewModel::selectBulkSharedPriority,
+                            onSelectSharedDueDate = viewModel::selectBulkSharedDueDate,
+                            onSelectSharedDueTime = viewModel::selectBulkSharedDueTime,
+                            onSharedRepeatToggle = viewModel::setBulkSharedRepeatEnabled,
+                            onSelectSharedFrequency = viewModel::selectBulkSharedRecurrenceFrequency,
+                            onToggleSharedWeekday = viewModel::toggleBulkSharedWeekday,
+                            onSelectSharedDayOfMonth = viewModel::selectBulkSharedDayOfMonth,
+                            onSharedLastDayToggle = viewModel::setBulkSharedLastDayOfMonth,
+                            onSharedReminderToggle = viewModel::setBulkSharedReminderEnabled,
+                            onSelectSharedLeadTime = viewModel::selectBulkSharedReminderLeadTime,
+                            onEditItemTitle = viewModel::updateBulkItemTitle,
+                            onEditItemDescription = viewModel::updateBulkItemDescription,
+                            onRemoveItem = viewModel::removeBulkItem,
+                            onToggleItemExpanded = viewModel::toggleBulkItemExpanded,
+                            onSetItemPriorityOverride = viewModel::setBulkItemPriorityOverride,
+                            onSetItemDueDateOverride = viewModel::setBulkItemDueDateOverride,
+                            onSetItemDueTimeOverride = viewModel::setBulkItemDueTimeOverride,
+                            onSetItemRecurrenceOverride = viewModel::setBulkItemRecurrenceOverride,
+                            onToggleItemWeekdayOverride = viewModel::toggleBulkItemWeekdayOverride,
+                            onSetItemDayOfMonthOverride = viewModel::setBulkItemDayOfMonthOverride,
+                            onSetItemLastDayOverride = viewModel::setBulkItemLastDayOverride,
+                            onClearItemOverrides = viewModel::clearBulkItemOverrides,
+                            onSetItemReminderOverride = viewModel::setBulkItemReminderOverride,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BulkAddBottomBar(
+                            bulkState = bulkState,
+                            onBack = {
+                                dismissKeyboard()
+                                viewModel.goToPreviousBulkStage()
+                            },
+                            onCancel = {
+                                dismissKeyboard()
+                                viewModel.resetBulkForm()
+                                onCancel()
+                            },
+                            onNext = {
+                                dismissKeyboard()
+                                viewModel.goToNextBulkStage()
+                            },
+                            onCreateBatch = {
+                                dismissKeyboard()
+                                viewModel.saveBulkTasks()
+                            },
+                        )
+                        return@Column
+                    }
+
+                    StackedStageIndicator(
+                        currentStage = state.currentStage,
+                        onStageClick = { target ->
+                            dismissKeyboard()
+                            viewModel.setStage(target)
+                            scope.launch {
+                                if (reducedMotion) {
+                                    pagerState.scrollToPage(target.index)
+                                } else {
+                                    pagerState.animateScrollToPage(
+                                        page = target.index,
+                                        animationSpec = DaymarkMotionTokens.specScreenEnter(false),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(
+                            horizontal = layoutSpec.horizontalGutter,
+                            vertical = DaymarkSpacing.GutterSm,
+                        ),
+                    )
+
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) { page ->
+                        when (AddTaskStage.entries[page]) {
+                            AddTaskStage.DETAILS -> StageDetailsPage(
+                                state = state,
+                                externalShakeSignal = titleShakeSignal,
+                                onTitleChange = viewModel::updateTitle,
+                                onDescriptionChange = viewModel::updateDescription,
+                            )
+                            AddTaskStage.PRIORITY -> StagePriorityPage(
+                                state = state,
+                                onSelectPriority = viewModel::selectPriority,
+                            )
+                            AddTaskStage.SCHEDULE -> StageScheduleRecurrencePage(
+                                state = state,
+                                onSelectDate = viewModel::updateDueDate,
+                                onSelectStartTime = viewModel::updateStartTime,
+                                onSelectEndTime = viewModel::updateEndTime,
+                                onSelectDueTime = viewModel::updateDueTime,
+                                onRepeatToggle = viewModel::setRepeatEnabled,
+                                onSelectFrequency = viewModel::selectRecurrenceFrequency,
+                                onToggleWeekday = viewModel::toggleWeekday,
+                                onSelectDayOfMonth = viewModel::selectDayOfMonth,
+                                onLastDayOfMonthToggle = viewModel::setLastDayOfMonth,
+                            )
+                            AddTaskStage.REMINDER -> StageReminderSavePage(
+                                state = state,
+                                onReminderToggle = viewModel::setReminderEnabled,
+                                onSelectLeadTime = viewModel::selectReminderLeadTime,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = layoutSpec.horizontalGutter, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+                    ) {
+                        val secondaryInteraction = remember { MutableInteractionSource() }
+                        val primaryInteraction = remember { MutableInteractionSource() }
+                        if (state.currentStage.index > 0) {
+                            OutlinedButton(
+                                onClick = {
+                                    dismissKeyboard()
+                                    viewModel.goToPreviousStage()
+                                },
+                                interactionSource = secondaryInteraction,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .daymarkPressFeedback(secondaryInteraction),
+                            ) {
+                                Text("Back", style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    dismissKeyboard()
+                                    viewModel.resetForm()
+                                    onCancel()
+                                },
+                                interactionSource = secondaryInteraction,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .daymarkPressFeedback(secondaryInteraction),
+                            ) {
+                                Text("Cancel", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        if (state.currentStage != AddTaskStage.REMINDER) {
+                            Button(
+                                onClick = {
+                                    if (state.currentStage == AddTaskStage.DETAILS && state.title.isBlank()) {
+                                        titleShakeSignal++
+                                    } else {
+                                        dismissKeyboard()
+                                    }
+                                    viewModel.goToNextStage()
+                                },
+                                interactionSource = primaryInteraction,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .daymarkPressFeedback(primaryInteraction),
+                            ) {
+                                Text("Next", style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            Button(
+                                onClick = viewModel::saveTask,
+                                enabled = !state.isSaving,
+                                interactionSource = primaryInteraction,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .daymarkPressFeedback(primaryInteraction, enabled = !state.isSaving),
+                            ) {
+                                Text(
+                                    text = if (state.isSaving) "Saving..." else "Save Task",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -495,10 +512,10 @@ private fun StackedStageIndicator(
             progress = { stageProgress },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(6.dp)
                 .clip(CircleShape),
             color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -549,7 +566,7 @@ private fun StackedStageIndicator(
                     animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                     label = "stageBadgeContent_${stage.name}",
                 )
-                val shape = RoundedCornerShape(12.dp)
+                val shape = CircleShape
                 val statusLabel = when {
                     isCurrent -> "current step"
                     isCompleted -> "completed"
@@ -558,7 +575,6 @@ private fun StackedStageIndicator(
                 Surface(
                     shape = shape,
                     color = containerColor,
-                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier
                         .weight(1f)
                         .daymarkPressFeedback(interactionSource)
@@ -649,11 +665,12 @@ private fun StageDetailsPage(
             titleErrorShakeTick++
         }
     }
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = DaymarkSpacing.GutterMd, vertical = DaymarkSpacing.GutterSm),
+            .padding(horizontal = layoutSpec.horizontalGutter, vertical = DaymarkSpacing.GutterSm),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterMd),
     ) {
         DaymarkSectionCard {
@@ -690,11 +707,12 @@ private fun StagePriorityPage(
     state: AddTaskUiState,
     onSelectPriority: (EisenhowerPriority) -> Unit,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = DaymarkSpacing.GutterMd, vertical = DaymarkSpacing.GutterSm),
+            .padding(horizontal = layoutSpec.horizontalGutter, vertical = DaymarkSpacing.GutterSm),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
     ) {
         Row(
@@ -706,6 +724,9 @@ private fun StagePriorityPage(
                 text = "Choose how urgent and important this task is",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
             Text(
                 text = "1 of 4",
@@ -746,11 +767,12 @@ private fun StageScheduleRecurrencePage(
         dismissKeyboard()
     }
 
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = DaymarkSpacing.GutterMd, vertical = DaymarkSpacing.GutterSm),
+            .padding(horizontal = layoutSpec.horizontalGutter, vertical = DaymarkSpacing.GutterSm),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterMd),
     ) {
         DaymarkSectionCard {
@@ -986,11 +1008,12 @@ private fun StageReminderSavePage(
     onReminderToggle: (Boolean) -> Unit,
     onSelectLeadTime: (ReminderLeadTime) -> Unit,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = DaymarkSpacing.GutterMd, vertical = DaymarkSpacing.GutterSm),
+            .padding(horizontal = layoutSpec.horizontalGutter, vertical = DaymarkSpacing.GutterSm),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterMd),
     ) {
         DaymarkSectionCard {
@@ -1031,7 +1054,7 @@ private fun StageReminderSavePage(
             PriorityBadge(priority = state.priority)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = "Schedule",
@@ -1042,11 +1065,13 @@ private fun StageReminderSavePage(
                     text = "${state.dueDate.format(DateFormat)} · ${state.dueTime?.format(TimeFormat) ?: "All-day"}",
                     style = DaymarkMonoTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = "Recurrence",
@@ -1065,6 +1090,8 @@ private fun StageReminderSavePage(
                     text = recurrenceSummary,
                     style = DaymarkMonoTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

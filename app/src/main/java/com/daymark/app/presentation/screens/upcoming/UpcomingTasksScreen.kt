@@ -5,13 +5,16 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +62,7 @@ import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 import java.time.format.DateTimeFormatter
 
 private val UpcomingChildDateFmt = DateTimeFormatter.ofPattern("EEE, MMM d")
@@ -112,21 +116,28 @@ fun UpcomingTasksScreen(
             )
 
             val reducedMotion = LocalReducedMotion.current
-            LazyColumn(
+            val layoutSpec = rememberDaymarkLayoutSpec()
+            Box(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    horizontal = DaymarkSpacing.GutterMd,
-                    vertical = DaymarkSpacing.GutterMd,
-                ),
-                verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                contentAlignment = Alignment.TopCenter,
             ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = layoutSpec.maxContentWidth)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        horizontal = layoutSpec.horizontalGutter,
+                        vertical = DaymarkSpacing.GutterMd,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                ) {
                 item(key = "upcoming-filter-row") {
                     val todayChipInteraction = remember { MutableInteractionSource() }
                     Row(horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs)) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .daymarkPressFeedback(
                                     interactionSource = todayChipInteraction,
@@ -367,6 +378,7 @@ fun UpcomingTasksScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

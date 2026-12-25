@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import com.daymark.app.presentation.theme.DaymarkNumericStatStyle
 import com.daymark.app.presentation.theme.DaymarkRadii
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.LocalDaymarkColors
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 
 @Composable
 fun DailyProgressScreen(
@@ -91,11 +93,22 @@ fun DailyProgressContent(
                 onBackClick = onBack,
             )
 
-            LazyColumn(
+            val layoutSpec = rememberDaymarkLayoutSpec()
+            Box(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(DaymarkSpacing.GutterMd),
-                verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                contentAlignment = Alignment.TopCenter,
             ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = layoutSpec.maxContentWidth)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        horizontal = layoutSpec.horizontalGutter,
+                        vertical = DaymarkSpacing.GutterMd,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                ) {
                 item {
                     DaymarkSectionCard {
                         Row(
@@ -103,7 +116,11 @@ fun DailyProgressContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            ) {
                                 Text(
                                     text = "TODAY'S COMPLETION",
                                     style = MaterialTheme.typography.labelSmall,
@@ -127,8 +144,6 @@ fun DailyProgressContent(
                                 )
                             }
                         }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
                         Column(verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm)) {
                             Row(
@@ -252,7 +267,7 @@ fun DailyProgressContent(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .fillMaxHeight(animatedFraction)
-                                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                                .clip(CircleShape)
                                                 .background(barColor),
                                         )
                                     }
@@ -290,6 +305,7 @@ fun DailyProgressContent(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -358,6 +374,7 @@ private fun SummaryPeriodCard(
     rateColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(DaymarkRadii.Lg),
@@ -365,7 +382,9 @@ private fun SummaryPeriodCard(
         border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(DaymarkSpacing.GutterMd),
+            modifier = Modifier.padding(
+                if (layoutSpec.isCompact) 12.dp else DaymarkSpacing.GutterMd,
+            ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(

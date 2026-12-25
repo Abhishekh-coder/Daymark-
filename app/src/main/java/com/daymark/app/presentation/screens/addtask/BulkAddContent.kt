@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +71,7 @@ import com.daymark.app.presentation.components.RecurrenceConfigurationContent
 import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -84,8 +87,8 @@ fun AddTaskModeToggle(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -98,19 +101,16 @@ fun AddTaskModeToggle(
                 val isSelected = mode == selectedMode
                 val interaction = remember { MutableInteractionSource() }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        androidx.compose.ui.graphics.Color.Transparent
                     },
-                    border = if (isSelected) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    } else {
-                        null
-                    },
+                    shadowElevation = if (isSelected) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
+                        .clip(CircleShape)
                         .semantics { selected = isSelected }
                         .clickable(
                             interactionSource = interaction,
@@ -151,10 +151,10 @@ fun BulkAddStageIndicator(
             progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(6.dp)
                 .clip(CircleShape),
             color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -164,16 +164,12 @@ fun BulkAddStageIndicator(
                 val isCurrent = stage == currentStage
                 val isCompleted = stage.index < currentStage.index
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CircleShape,
                     color = when {
                         isCurrent -> MaterialTheme.colorScheme.primary
-                        isCompleted -> MaterialTheme.colorScheme.surfaceContainerLow
-                        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+                        isCompleted -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
                     },
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCurrent || isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    ),
                     modifier = Modifier
                         .weight(1f)
                         .semantics(mergeDescendants = true) {
@@ -329,11 +325,15 @@ private fun BulkEnterTasksStage(
     onRawInputChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(DaymarkSpacing.GutterMd),
+            .padding(
+                horizontal = layoutSpec.horizontalGutter,
+                vertical = DaymarkSpacing.GutterMd,
+            ),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterMd),
     ) {
         DaymarkSectionCard {
@@ -398,6 +398,7 @@ private fun BulkEnterTasksStage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BulkSharedDefaultsStage(
     state: BulkAddUiState,
@@ -414,6 +415,7 @@ private fun BulkSharedDefaultsStage(
     onSelectLeadTime: (ReminderLeadTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -444,7 +446,10 @@ private fun BulkSharedDefaultsStage(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(DaymarkSpacing.GutterMd),
+            .padding(
+                horizontal = layoutSpec.horizontalGutter,
+                vertical = DaymarkSpacing.GutterMd,
+            ),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterMd),
     ) {
         if (state.stageError != null) {
@@ -493,7 +498,10 @@ private fun BulkSharedDefaultsStage(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 DaymarkSelectableChip(
                     label = "Today",
                     selected = state.sharedDueDate == today,
@@ -521,6 +529,7 @@ private fun BulkSharedDefaultsStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -548,6 +557,7 @@ private fun BulkSharedDefaultsStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -602,6 +612,7 @@ private fun BulkSharedDefaultsStage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BulkReviewStage(
     state: BulkAddUiState,
@@ -621,6 +632,7 @@ private fun BulkReviewStage(
     onSetReminderOverride: (String, ReminderLeadTime?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     var datePickerItemId by remember { mutableStateOf<String?>(null) }
     var timePickerItemId by remember { mutableStateOf<String?>(null) }
 
@@ -651,7 +663,10 @@ private fun BulkReviewStage(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(DaymarkSpacing.GutterMd),
+        contentPadding = PaddingValues(
+            horizontal = layoutSpec.horizontalGutter,
+            vertical = DaymarkSpacing.GutterMd,
+        ),
         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
     ) {
         if (state.stageError != null) {
@@ -872,7 +887,10 @@ private fun BulkReviewStage(
                                 onSelectDayOfMonth = { onSetDayOfMonthOverride(item.id, it) },
                                 onLastDayOfMonthToggle = { onSetLastDayOverride(item.id, it) },
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 listOf(
                                     ReminderLeadTime.NONE to "Off",
                                     ReminderLeadTime.FIFTEEN_MINUTES to "15m",
@@ -907,11 +925,12 @@ fun BulkAddBottomBar(
     onCreateBatch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val layoutSpec = rememberDaymarkLayoutSpec()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = DaymarkSpacing.GutterMd, vertical = 12.dp),
+            .padding(horizontal = layoutSpec.horizontalGutter, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
     ) {
         val secondaryInteraction = remember { MutableInteractionSource() }

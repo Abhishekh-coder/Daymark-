@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -64,9 +65,9 @@ fun DaymarkSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(DaymarkRadii.Lg),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(DaymarkSpacing.GutterMd),
@@ -125,12 +126,12 @@ fun DaymarkTextField(
             supportingText = supportingText?.let {
                 { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
             },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -210,7 +211,7 @@ fun MultiWeekdaySelector(
             val isSelected = day in selectedWeekdays
             val interactionSource = remember { MutableInteractionSource() }
             val containerColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
                 animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                 label = "weekdayBg_${day.name}",
             )
@@ -219,11 +220,10 @@ fun MultiWeekdaySelector(
                 animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                 label = "weekdayFg_${day.name}",
             )
-            val shape = RoundedCornerShape(10.dp)
+            val shape = CircleShape
             Surface(
                 shape = shape,
                 color = containerColor,
-                border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .weight(1f)
                     .daymarkPressFeedback(
@@ -273,11 +273,10 @@ fun DaymarkSelectableChip(
         animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
         label = "chipFg_$label",
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CircleShape
     Surface(
         shape = shape,
         color = chipColor,
-        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .daymarkPressFeedback(
                 interactionSource = interactionSource,

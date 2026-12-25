@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daymark.app.domain.model.EisenhowerPriority
@@ -71,6 +73,7 @@ import com.daymark.app.presentation.theme.DaymarkRadii
 import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.LocalDaymarkColors
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 import java.time.format.DateTimeFormatter
 
 private val CardDateFormatter = DateTimeFormatter.ofPattern("MMM d")
@@ -103,6 +106,7 @@ fun DailyProgressSummaryCard(
 ) {
     val semantic = LocalDaymarkColors.current
     val reducedMotion = LocalReducedMotion.current
+    val layoutSpec = rememberDaymarkLayoutSpec()
     val targetFraction = (completionPercent.coerceIn(0, 100)) / 100f
     val animatedProgress by animateFloatAsState(
         targetValue = targetFraction,
@@ -111,20 +115,24 @@ fun DailyProgressSummaryCard(
     )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 1.dp,
     ) {
         Column(
-            modifier = Modifier.padding(DaymarkSpacing.GutterMd),
-            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+            modifier = Modifier.padding(if (layoutSpec.isCompact) 14.dp else DaymarkSpacing.GutterMd),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                ) {
                     Text(
                         text = "Daily Progress",
                         style = MaterialTheme.typography.titleMedium,
@@ -132,30 +140,36 @@ fun DailyProgressSummaryCard(
                     )
                     Text(
                         text = "Today's scheduled completion (excludes overdue)",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AnimatedContent(
-                    targetState = completionPercent,
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            androidx.compose.animation.EnterTransition.None togetherWith
-                                androidx.compose.animation.ExitTransition.None
-                        } else {
-                            (fadeIn(DaymarkMotionTokens.specSmall(false)) +
-                                slideInVertically(DaymarkMotionTokens.specSmall(false)) { it / 3 }) togetherWith
-                                (fadeOut(DaymarkMotionTokens.specMicro(false)) +
-                                    slideOutVertically(DaymarkMotionTokens.specMicro(false)) { -it / 3 })
-                        }
-                    },
-                    label = "dailyPercentCount",
-                ) { pct ->
-                    Text(
-                        text = "$pct%",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                ) {
+                    AnimatedContent(
+                        targetState = completionPercent,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            } else {
+                                (fadeIn(DaymarkMotionTokens.specSmall(false)) +
+                                    slideInVertically(DaymarkMotionTokens.specSmall(false)) { it / 3 }) togetherWith
+                                    (fadeOut(DaymarkMotionTokens.specMicro(false)) +
+                                        slideOutVertically(DaymarkMotionTokens.specMicro(false)) { -it / 3 })
+                            }
+                        },
+                        label = "dailyPercentCount",
+                    ) { pct ->
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
 
@@ -163,45 +177,85 @@ fun DailyProgressSummaryCard(
                 progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
+                    .height(10.dp)
                     .clip(CircleShape),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
             )
 
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                SummaryStatColumn(
-                    label = "Scheduled",
-                    value = scheduledTodayCount.toString(),
-                    valueColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStatColumn(
-                    label = "Completed",
-                    value = completedTodayCount.toString(),
-                    valueColor = semantic.success,
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStatColumn(
-                    label = "Pending",
-                    value = pendingTodayCount.toString(),
-                    valueColor = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStatColumn(
-                    label = "Overdue",
-                    value = overdueCount.toString(),
-                    valueColor = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useTwoByTwoGrid = maxWidth < 340.dp
+                if (useTwoByTwoGrid) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SummaryStatColumn(
+                                label = "Scheduled",
+                                value = scheduledTodayCount.toString(),
+                                valueColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SummaryStatColumn(
+                                label = "Completed",
+                                value = completedTodayCount.toString(),
+                                valueColor = semantic.success,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SummaryStatColumn(
+                                label = "Pending",
+                                value = pendingTodayCount.toString(),
+                                valueColor = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SummaryStatColumn(
+                                label = "Overdue",
+                                value = overdueCount.toString(),
+                                valueColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SummaryStatColumn(
+                            label = "Scheduled",
+                            value = scheduledTodayCount.toString(),
+                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SummaryStatColumn(
+                            label = "Completed",
+                            value = completedTodayCount.toString(),
+                            valueColor = semantic.success,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SummaryStatColumn(
+                            label = "Pending",
+                            value = pendingTodayCount.toString(),
+                            valueColor = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SummaryStatColumn(
+                            label = "Overdue",
+                            value = overdueCount.toString(),
+                            valueColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -215,30 +269,41 @@ private fun SummaryStatColumn(
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        AnimatedContent(
-            targetState = value,
-            transitionSpec = {
-                if (reducedMotion) {
-                    androidx.compose.animation.EnterTransition.None togetherWith
-                        androidx.compose.animation.ExitTransition.None
-                } else {
-                    fadeIn(DaymarkMotionTokens.specSmall(false)) togetherWith
-                        fadeOut(DaymarkMotionTokens.specMicro(false))
-                }
-            },
-            label = "summaryStat_$label",
-        ) { display ->
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedContent(
+                targetState = value,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        androidx.compose.animation.EnterTransition.None togetherWith
+                            androidx.compose.animation.ExitTransition.None
+                    } else {
+                        fadeIn(DaymarkMotionTokens.specSmall(false)) togetherWith
+                            fadeOut(DaymarkMotionTokens.specMicro(false))
+                    }
+                },
+                label = "summaryStat_$label",
+            ) { display ->
+                Text(
+                    text = display,
+                    style = DaymarkNumericStatStyle,
+                    color = valueColor,
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = display,
-                style = DaymarkNumericStatStyle,
-                color = valueColor,
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -325,10 +390,10 @@ private fun TaskCardContent(
     modifier: Modifier = Modifier,
 ) {
     val semantic = LocalDaymarkColors.current
-    val borderColor = when {
-        isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
-        isLate -> semantic.warning.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.outlineVariant
+    val cardColor = when {
+        isOverdue -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+        isLate -> semantic.warningContainer.copy(alpha = 0.25f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val dateColor = when {
         isOverdue -> MaterialTheme.colorScheme.error
@@ -338,21 +403,15 @@ private fun TaskCardContent(
     val ringColor = when {
         isOverdue -> MaterialTheme.colorScheme.error
         isLate -> semantic.warning
+        priority == EisenhowerPriority.IMPORTANT_URGENT -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+        priority == EisenhowerPriority.IMPORTANT_NOT_URGENT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        priority == EisenhowerPriority.NOT_IMPORTANT_URGENT -> semantic.warning.copy(alpha = 0.85f)
         else -> MaterialTheme.colorScheme.outline
     }
 
     val cardInteractionSource = remember { MutableInteractionSource() }
     val completeInteractionSource = remember { MutableInteractionSource() }
     val menuInteractionSource = remember { MutableInteractionSource() }
-
-    val stripeColor = when {
-        isOverdue -> MaterialTheme.colorScheme.error
-        isLate -> semantic.warning
-        priority == EisenhowerPriority.IMPORTANT_URGENT -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-        priority == EisenhowerPriority.IMPORTANT_NOT_URGENT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
-        priority == EisenhowerPriority.NOT_IMPORTANT_URGENT -> semantic.warning.copy(alpha = 0.7f)
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
 
     Row(
         modifier = modifier
@@ -362,12 +421,11 @@ private fun TaskCardContent(
                 pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
             )
             .clip(TaskCardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest, TaskCardShape)
+            .background(cardColor, TaskCardShape)
             .daymarkPointerHoverOverlay(
                 interactionSource = cardInteractionSource,
                 shape = TaskCardShape,
             )
-            .border(DaymarkBorders.Hairline, borderColor, TaskCardShape)
             .clickable(
                 interactionSource = cardInteractionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -375,20 +433,13 @@ private fun TaskCardContent(
             )
             .padding(
                 start = DaymarkSpacing.GutterSm,
-                end = DaymarkSpacing.GutterMd,
-                top = DaymarkSpacing.GutterMd,
-                bottom = DaymarkSpacing.GutterMd,
+                end = DaymarkSpacing.GutterSm,
+                top = 12.dp,
+                bottom = 12.dp,
             ),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+        horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs),
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(width = DaymarkSizes.PriorityStripeWidth, height = 36.dp)
-                .clip(CircleShape)
-                .background(stripeColor),
-        )
         Box(
             modifier = Modifier
                 .size(DaymarkSizes.TouchTargetMin)
@@ -613,8 +664,7 @@ private fun CompletedTaskCardContent(
             .fillMaxWidth()
             .graphicsLayer { alpha = cardAlpha.value }
             .clip(TaskCardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, TaskCardShape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), TaskCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f), TaskCardShape)
             .padding(DaymarkSpacing.GutterMd),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),

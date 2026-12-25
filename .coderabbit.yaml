@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v3.json
+version: 3
+language: "en-US"
+
+reviews:
+  behavior:
+    profile: "assertive"
+    path_filters:
+      - "!stitch_offline_productivity_app/**"
+      - "!release-artifacts/**"
+      - "!**/build/**"
+      - "!.gradle/**"
+      - "!.kotlin/**"
+      - "!**/*.jks"
+      - "!**/*.keystore"
+      # app/schemas/** is intentionally NOT excluded so Room schema changes remain reviewable.
+    code_guidelines:
+      enabled: true
+      filePatterns:
+        - "AGENTS.md"
+        - "docs/ARCHITECTURE.md"
+        - "docs/DATABASE_SCHEMA.md"
+        - "docs/TASK_LIFECYCLE.md"
+        - "docs/RECURRENCE_RULES.md"
+        - "docs/TESTING_STRATEGY.md"
+        - "docs/SIGNING_SECURITY.md"
+    merge_risk_instructions: |
+      Daymark is a native Kotlin + Jetpack Compose offline-first Android app (minSdk 26, targetSdk 35, applicationId com.daymark.app).
+      Treat any modification to app/schemas/**, DaymarkDatabase.kt, entities, or Room migrations as HIGH RISK requiring explicit owner approval (Room must remain V2 unless approved).
+      Treat changes to app/build.gradle.kts signingConfigs, applicationId, versionCode/versionName, AndroidManifest.xml permissions (especially INTERNET, REQUEST_INSTALL_PACKAGES, USE_EXACT_ALARM), or exported receivers as HIGH RISK.
+      Verify strict 4-layer MVVM boundaries: Compose UI and ViewModels must never access Room DAOs directly.
+      Verify AlarmManager reminders and POST_FAILED retry alarms (1m/5m/15m, max 3 retries) preserve setAndAllowWhileIdle inexact fallback, ReminderReceiver strict action/ID validation, and DataStore retry metadata cleanup.
+      Verify new or changed behavior includes unit/Robolectric tests without weakening assertions or skipping regression tests.
+    security_risk_instructions: |
+      Daymark is offline-first with no backend or telemetry SDKs.
+      INTERNET and REQUEST_INSTALL_PACKAGES are permitted solely for the GitHub Releases in-app updater (Abhishekh-coder/Daymark-), which validates versionCode, applicationId, HTTPS URLs, and SHA-256 checksums.
+      Portable .daymark backups use PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM with canonical AAD; passphrases and derived keys must never be logged or persisted.
+      Internal BroadcastReceivers (ReminderReceiver, QuickCompleteNotificationReceiver, OverdueSummaryReceiver) must remain android:exported="false" and validate intent actions and IDs.
+      Never commit keystores, passwords, local.properties, or PII.
+  auto_review:
+    enabled: true
+    incremental_review: true
+    drafts: false
+    base_branches:
+      - "main"
+  output:
+    summary:
+      instructions: |
+        Summarize changes by Daymark architectural layer (Presentation, Domain, Data, Platform, Docs), highlight any Room schema/manifest/signing/AlarmManager risk, and note whether test coverage was added.
+  tools:
+    detekt:
+      enabled: true
+    gitleaks:
+      enabled: true
+    actionlint:
+      enabled: true
+    yamllint:
+      enabled: true
+
+fun:
+  tone_instructions: "Be concise, technical, and direct. Flag architecture, Room V2, AlarmManager, and security risks clearly."

@@ -8,12 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,98 +61,70 @@ fun DaymarkDashboardHeader(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DaymarkSpacing.GutterMd, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
+            val horizontalPadding = when {
+                maxWidth < 360.dp -> 12.dp
+                maxWidth >= 600.dp -> DaymarkSpacing.GutterLg
+                else -> DaymarkSpacing.GutterMd
+            }
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 620.dp)
+                    .padding(horizontal = horizontalPadding, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(DaymarkSizes.HeaderLogoBox)
-                        .clip(RoundedCornerShape(DaymarkRadii.Md))
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TaskAlt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(DaymarkSizes.IconMd),
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "Daymark",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.OfflinePin,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = "Local",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
                     Text(
                         text = dateLabel,
                         style = DaymarkMonoTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
 
-            val profileInteraction = remember { MutableInteractionSource() }
-            ProfileAvatar(
-                photoUri = profilePhotoUri,
-                initials = profileInitials,
-                size = DaymarkSizes.AvatarSm,
-                initialsTextStyle = MaterialTheme.typography.labelLarge,
-                decodeBitmap = decodeAvatarBitmap,
-                border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                contentDescription = "Personal Profile: $profileName",
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .daymarkPressFeedback(
-                        interactionSource = profileInteraction,
-                        pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
-                    )
-                    .daymarkPointerHoverOverlay(
-                        interactionSource = profileInteraction,
-                        shape = CircleShape,
-                    )
-                    .semantics { contentDescription = "Personal Profile: $profileName" }
-                    .clickable(
-                        interactionSource = profileInteraction,
-                        indication = LocalIndication.current,
-                        onClick = onProfileClick,
-                    ),
-            )
+                val profileInteraction = remember { MutableInteractionSource() }
+                ProfileAvatar(
+                    photoUri = profilePhotoUri,
+                    initials = profileInitials,
+                    size = DaymarkSizes.AvatarSm,
+                    initialsTextStyle = MaterialTheme.typography.labelLarge,
+                    decodeBitmap = decodeAvatarBitmap,
+                    border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                    contentDescription = "Personal Profile: $profileName",
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .daymarkPressFeedback(
+                            interactionSource = profileInteraction,
+                            pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                        )
+                        .daymarkPointerHoverOverlay(
+                            interactionSource = profileInteraction,
+                            shape = CircleShape,
+                        )
+                        .semantics { contentDescription = "Personal Profile: $profileName" }
+                        .clickable(
+                            interactionSource = profileInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onProfileClick,
+                        ),
+                )
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DaymarkSizes.DividerAlpha))
     }
@@ -170,63 +144,74 @@ fun DaymarkSubScreenHeader(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DaymarkSpacing.GutterMd, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
+            val horizontalPadding = when {
+                maxWidth < 360.dp -> 12.dp
+                maxWidth >= 600.dp -> DaymarkSpacing.GutterLg
+                else -> DaymarkSpacing.GutterMd
+            }
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 620.dp)
+                    .padding(horizontal = horizontalPadding, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
             ) {
-                if (onBackClick != null) {
-                    val backInteraction = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = onBackClick,
-                        interactionSource = backInteraction,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .daymarkPressFeedback(
-                                interactionSource = backInteraction,
-                                pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
-                            ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
+                ) {
+                    if (onBackClick != null) {
+                        val backInteraction = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onBackClick,
+                            interactionSource = backInteraction,
+                            modifier = Modifier
+                                .size(DaymarkSizes.TouchTargetMin)
+                                .daymarkPressFeedback(
+                                    interactionSource = backInteraction,
+                                    pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    } else if (leadingIcon != null) {
+                        leadingIcon()
                     }
-                } else if (leadingIcon != null) {
-                    leadingIcon()
-                }
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = subtitle,
-                            style = DaymarkMonoTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = DaymarkMonoTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-            }
-            if (trailingContent != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = trailingContent,
-                )
+                if (trailingContent != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = trailingContent,
+                    )
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DaymarkSizes.DividerAlpha))

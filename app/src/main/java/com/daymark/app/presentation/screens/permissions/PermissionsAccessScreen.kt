@@ -263,7 +263,7 @@ private fun NotificationsCapabilityCard(
         if (!snapshot.hasPostNotificationsPermission) {
             Button(
                 onClick = onRequestNotificationPermission,
-                shape = RoundedCornerShape(10.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = "Grant Notification Permission")
@@ -271,7 +271,7 @@ private fun NotificationsCapabilityCard(
         } else {
             OutlinedButton(
                 onClick = onOpenAppNotificationSettings,
-                shape = RoundedCornerShape(10.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = "Open App Notification Settings")
@@ -284,14 +284,14 @@ private fun NotificationsCapabilityCard(
         ) {
             OutlinedButton(
                 onClick = onOpenTaskChannelSettings,
-                shape = RoundedCornerShape(10.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(text = "Task Channel")
             }
             OutlinedButton(
                 onClick = onOpenSummaryChannelSettings,
-                shape = RoundedCornerShape(10.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(text = "Summary Channel")
@@ -302,7 +302,7 @@ private fun NotificationsCapabilityCard(
 
         OutlinedButton(
             onClick = onSendTestNotification,
-            shape = RoundedCornerShape(10.dp),
+            shape = androidx.compose.foundation.shape.CircleShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(text = "Send Test Notification")
@@ -378,7 +378,7 @@ private fun ExactAlarmsCapabilityCard(
         if (snapshot.exactAlarmApplicable) {
             OutlinedButton(
                 onClick = onOpenExactAlarmSettings,
-                shape = RoundedCornerShape(10.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = if (snapshot.canScheduleExactAlarms) "Review Exact Alarm Access" else "Allow Exact Alarms")
@@ -404,21 +404,20 @@ private fun BackgroundExecutionCard(
             isHealthy = snapshot.ignoringBatteryOptimizations,
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = "Android exposes battery optimization status above, but OEM features (such as OnePlus / OxygenOS Auto-launch, App Battery Management, and Sleep Standby Optimization) cannot be queried directly by apps. If reminders are delayed on OnePlus devices, set Battery Usage to Allow Background Activity and verify channel banners & sound.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(12.dp),
             )
         }
         OutlinedButton(
             onClick = onOpenBatterySettings,
-            shape = RoundedCornerShape(10.dp),
+            shape = androidx.compose.foundation.shape.CircleShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(text = "Open Battery Optimization Settings")
@@ -443,15 +442,25 @@ private fun CapabilityStatusRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
+        Surface(
+            shape = androidx.compose.foundation.shape.CircleShape,
             color = if (isHealthy) {
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
             } else {
-                MaterialTheme.colorScheme.error
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
             },
-        )
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isHealthy) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
