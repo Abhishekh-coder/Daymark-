@@ -91,9 +91,9 @@ fun StrictTrackingContent(
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        tonalElevation = 1.dp,
                     ) {
                         Row(
                             modifier = Modifier.padding(DaymarkSpacing.GutterMd),

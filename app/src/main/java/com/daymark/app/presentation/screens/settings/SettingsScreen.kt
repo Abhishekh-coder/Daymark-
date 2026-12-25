@@ -11,6 +11,7 @@ import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,16 +47,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.BuildConfig
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.ProfileAvatar
-import com.daymark.app.presentation.theme.DaymarkBorders
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
-import com.daymark.app.presentation.theme.DaymarkRadii
 import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.update.AppUpdateUiState
@@ -118,28 +120,52 @@ fun SettingsScreen(
                 },
             )
 
-            LazyColumn(
+            BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(DaymarkSpacing.GutterMd),
-                verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(DaymarkRadii.Lg),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(DaymarkBorders.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenProfile),
-                    ) {
-                        Row(
+                val horizontalGutter = when {
+                    maxWidth < 360.dp -> 12.dp
+                    maxWidth >= 600.dp -> DaymarkSpacing.GutterLg
+                    else -> DaymarkSpacing.GutterMd
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 620.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = horizontalGutter,
+                        vertical = DaymarkSpacing.GutterMd,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                ) {
+                    item {
+                        val profileInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            tonalElevation = 2.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(DaymarkSpacing.GutterMd),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .clip(RoundedCornerShape(22.dp))
+                                .daymarkPressFeedback(
+                                    interactionSource = profileInteraction,
+                                    pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
+                                )
+                                .daymarkPointerHoverOverlay(
+                                    interactionSource = profileInteraction,
+                                    shape = RoundedCornerShape(22.dp),
+                                )
+                                .clickable(
+                                    interactionSource = profileInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = onOpenProfile,
+                                ),
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(DaymarkSpacing.GutterMd),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm),
                             ) {
@@ -149,12 +175,21 @@ fun SettingsScreen(
                                     size = DaymarkSizes.AvatarMd,
                                     initialsTextStyle = MaterialTheme.typography.headlineMedium,
                                     decodeBitmap = viewModel::decodeAvatarBitmap,
+                                    border = BorderStroke(
+                                        width = 1.5.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                    ),
                                 )
-                                Column {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
                                         text = state.profileDisplayName.ifBlank { "Local Profile" },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = if (state.profileDisplayName.isBlank()) {
@@ -164,17 +199,27 @@ fun SettingsScreen(
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        text = "Edit Profile",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(
+                                            horizontal = 12.dp,
+                                            vertical = 6.dp,
+                                        ),
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
-                }
 
                 item {
                     SettingsGroup(title = "PRODUCTIVITY & ARCHIVE") {
@@ -407,6 +452,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -424,9 +470,9 @@ private fun SettingsGroup(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 1.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column { content() }

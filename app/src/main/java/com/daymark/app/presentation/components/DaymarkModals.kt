@@ -79,7 +79,6 @@ fun TaskActionsModalHost(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                     ActionMenuItem(
                         icon = Icons.Outlined.CheckCircle,
                         label = if (activeTask.section == com.daymark.app.domain.model.TaskSection.COMPLETED) {
@@ -163,7 +162,7 @@ private fun ActionMenuItem(
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val itemShape = RoundedCornerShape(12.dp)
+    val itemShape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

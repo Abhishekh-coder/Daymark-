@@ -129,7 +129,7 @@ fun TaskArchiveScreen(
                                     OutlinedButton(
                                         onClick = { viewModel.restoreTask(item.id) },
                                         interactionSource = restoreInteraction,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.daymarkPressFeedback(restoreInteraction),
                                     ) {
                                         Text("Restore", style = MaterialTheme.typography.labelSmall)
@@ -137,7 +137,7 @@ fun TaskArchiveScreen(
                                     Button(
                                         onClick = { pendingDelete = item },
                                         interactionSource = deleteInteraction,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.errorContainer,
                                             contentColor = MaterialTheme.colorScheme.onErrorContainer,

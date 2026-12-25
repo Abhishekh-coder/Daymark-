@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +71,7 @@ import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.LocalDaymarkColors
+import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
 
 @Composable
 fun DashboardScreen(
@@ -150,14 +153,22 @@ fun DashboardScreen(
                 onProfileClick = onNavigateToProfile,
             )
 
-            LazyColumn(
+            val layoutSpec = rememberDaymarkLayoutSpec()
+            Box(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    horizontal = DaymarkSpacing.GutterMd,
-                    vertical = DaymarkSpacing.GutterMd,
-                ),
-                verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                contentAlignment = Alignment.TopCenter,
             ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = layoutSpec.maxContentWidth)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        horizontal = layoutSpec.horizontalGutter,
+                        vertical = DaymarkSpacing.GutterMd,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                ) {
                 // Today / Upcoming Filter Row (No Add Task button on dashboard)
                 item(key = "filter-row", contentType = "filter_row") {
                     DaymarkStaggeredEntrance(visible = entranceVisible, delayMillis = 0) {
@@ -342,6 +353,7 @@ fun DashboardScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -481,18 +493,12 @@ private fun SectionHeaderRow(
 
 @Composable
 private fun EmptySectionPlaceholder(message: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(DaymarkSpacing.GutterMd),
-        )
-    }
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    )
 }
