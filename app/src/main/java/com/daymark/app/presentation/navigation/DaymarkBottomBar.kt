@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -48,12 +47,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -154,17 +157,20 @@ fun DaymarkBottomBar(
             tonalElevation = 4.dp,
             shadowElevation = dockShadowElevation,
         ) {
-            BoxWithConstraints(
+            val density = LocalDensity.current
+            var rowWidthPx by remember { mutableIntStateOf(0) }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         horizontal = if (layoutSpec.isCompact) 4.dp else 6.dp,
                         vertical = 6.dp,
                     )
-                    .height(IntrinsicSize.Min),
+                    .height(IntrinsicSize.Min)
+                    .onSizeChanged { rowWidthPx = it.width },
             ) {
-                val tabWidth = maxWidth / PrimaryDestinations.size
-                if (activeIndex >= 0) {
+                val tabWidth = with(density) { (rowWidthPx.toFloat() / PrimaryDestinations.size).toDp() }
+                if (activeIndex >= 0 && rowWidthPx > 0) {
                     val indicatorOffset by animateDpAsState(
                         targetValue = tabWidth * activeIndex,
                         animationSpec = if (reducedMotion) {
