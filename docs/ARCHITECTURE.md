@@ -12,10 +12,10 @@ Daymark is a local-first personal productivity application engineered for Androi
 
 The system follows a strict **four-layer unidirectional architecture**:
 
-1. **Presentation Layer** (`presentation`): Jetpack Compose UI, Material 3 + Daymark tokens, Compose Navigation, and `ViewModel`s exposing immutable `StateFlow` UI states.
+1. **Presentation Layer** (`presentation`): Jetpack Compose UI, Material 3 + Daymark tokens, Compose Navigation (`13` routes including `PermissionsAccessScreen`), and `ViewModel`s exposing immutable `StateFlow` UI states.
 2. **Domain Layer** (`domain`): Pure Kotlin models, use cases, repository interfaces, and deterministic business-logic engines (`PriorityEngine`, `TaskClassificationEngine`, `RecurrenceEngine`, `TrackingEngine`, `ProgressEngine`). Zero Android framework or Room dependencies.
-3. **Data Layer** (`data`): Room V2 database (`daymark.db`), DAOs, entities, type converters, DataStore preferences (`UserPreferencesDataStore` including `pending_obsolete_alarm_cancels`), repository implementations, and Storage Access Framework (SAF) passphrase-encrypted `.daymark` backup/restore + read-only `.csv` export.
-4. **Android Platform Integration Layer** (`core`, `worker`): `AlarmManager` reminder scheduler, Android `NotificationManager` channels/actions, `BroadcastReceiver`s (`ReminderReceiver`, `QuickCompleteNotificationReceiver`, `BootCompletedReceiver`, `TimeChangeReceiver`, `ExactAlarmPermissionReceiver`, `OverdueSummaryReceiver`), `WorkManager` analytics-only `DailyRolloverMaintenanceWorker` (never generates recurring occurrences), and `Vibrator` / haptic feedback controller.
+3. **Data Layer** (`data`): Room V2 database (`daymark.db`), DAOs, entities, type converters, DataStore preferences (`UserPreferencesDataStore` including `pending_obsolete_alarm_cancels` and `reminder_retry_metadata`), repository implementations, and Storage Access Framework (SAF) passphrase-encrypted `.daymark` backup/restore + read-only `.csv` export.
+4. **Android Platform Integration Layer** (`core`, `worker`): `AlarmManager` reminder & bounded `POST_FAILED` retry scheduler (`1m / 5m / 15m`, max 3 retries; `setAndAllowWhileIdle` inexact fallback subject to Doze/OEM limits), `AndroidTaskNotificationPresenter` (`NotificationPostResult`, `setOnlyAlertOnce(true)`, `activeNotifications`), `BroadcastReceiver`s (`ReminderReceiver` with strict action/ID validation, `QuickCompleteNotificationReceiver`, `BootCompletedReceiver`, `TimeChangeReceiver`, `ExactAlarmPermissionChangeReceiver`, `OverdueSummaryReceiver`), `WorkManager` analytics-only `DailyRolloverMaintenanceWorker` (never generates recurring occurrences), and `Vibrator` / haptic feedback controller.
 
 ```mermaid
 flowchart TB

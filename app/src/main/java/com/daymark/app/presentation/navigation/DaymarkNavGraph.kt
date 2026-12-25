@@ -43,6 +43,8 @@ import com.daymark.app.presentation.screens.edittask.EditTaskScreen
 import com.daymark.app.presentation.screens.edittask.EditTaskViewModel
 import com.daymark.app.presentation.screens.notifications.NotificationSettingsScreen
 import com.daymark.app.presentation.screens.notifications.NotificationSettingsViewModel
+import com.daymark.app.presentation.screens.permissions.PermissionsAccessScreen
+import com.daymark.app.presentation.screens.permissions.PermissionsAccessViewModel
 import com.daymark.app.presentation.screens.profile.PersonalProfileScreen
 import com.daymark.app.presentation.screens.profile.PersonalProfileViewModel
 import com.daymark.app.presentation.screens.progress.DailyProgressScreen
@@ -261,6 +263,7 @@ fun DaymarkNavHostApp(
                     onOpenTaskArchive = { navController.navigate(DaymarkRoute.TaskArchive.route) },
                     onOpenAppearance = { navController.navigate(DaymarkRoute.AppearanceSettings.route) },
                     onOpenNotifications = { navController.navigate(DaymarkRoute.NotificationSettings.route) },
+                    onOpenPermissionsAccess = { navController.navigate(DaymarkRoute.PermissionsAccess.route) },
                     onOpenDataManagement = { navController.navigate(DaymarkRoute.DataManagement.route) },
                 )
             }
@@ -301,6 +304,14 @@ fun DaymarkNavHostApp(
                 val notificationViewModel: NotificationSettingsViewModel = hiltViewModel()
                 NotificationSettingsScreen(
                     viewModel = notificationViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(DaymarkRoute.PermissionsAccess.route) {
+                val permissionsViewModel: PermissionsAccessViewModel = hiltViewModel()
+                PermissionsAccessScreen(
+                    viewModel = permissionsViewModel,
                     onBack = { navController.popBackStack() },
                 )
             }

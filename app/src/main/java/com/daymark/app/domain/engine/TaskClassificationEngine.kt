@@ -35,43 +35,104 @@ class TaskClassificationEngine @Inject constructor(
     private val timeProvider: DaymarkTimeProvider,
 ) {
 
+    /**
+     * Authoritative Overdue boundary: an incomplete task becomes Overdue only at the start
+     * (`00:00`) of the local calendar day following [dueDateLocal].
+     */
+    fun overdueDeadlineInstant(
+        dueDateLocal: LocalDate,
+        zoneId: ZoneId = timeProvider.currentZoneId(),
+    ): ZonedDateTime = ZonedDateTime.of(dueDateLocal.plusDays(1), LocalTime.MIDNIGHT, zoneId)
+
+    /**
+     * Same-day Late threshold: crossing the scheduled block's [endTimeLocal] (or [dueTimeLocal]
+     * if no explicit block end is configured) on [dueDateLocal] transitions an incomplete task
+     * to Late while keeping it in Today's Tasks until midnight. All-day tasks return `null`.
+     */
+    fun lateThresholdInstant(
+        dueDateLocal: LocalDate,
+        endTimeLocal: LocalTime?,
+        dueTimeLocal: LocalTime?,
+        zoneId: ZoneId = timeProvider.currentZoneId(),
+    ): ZonedDateTime? {
+        val thresholdTime = endTimeLocal ?: dueTimeLocal ?: return null
+        return ZonedDateTime.of(dueDateLocal, thresholdTime, zoneId)
+    }
+
+    /**
+     * Returns the Overdue deadline instant (`dueDateLocal.plusDays(1)` at local midnight).
+     * Note: [dueTimeLocal] no longer triggers Overdue within the same calendar day.
+     */
     fun deadlineInstant(
         dueDateLocal: LocalDate,
         dueTimeLocal: LocalTime?,
         zoneId: ZoneId = timeProvider.currentZoneId(),
-    ): ZonedDateTime = if (dueTimeLocal != null) {
-        ZonedDateTime.of(dueDateLocal, dueTimeLocal, zoneId)
-    } else {
-        // All-day task expires at the start (00:00) of the following local calendar day
-        ZonedDateTime.of(dueDateLocal.plusDays(1), LocalTime.MIDNIGHT, zoneId)
-    }
+    ): ZonedDateTime = overdueDeadlineInstant(dueDateLocal, zoneId)
 
     /**
-     * Deadline expiration strictly uses `now >= deadline` (`!now.isBefore(deadline)`).
+     * Overdue evaluation strictly uses `now >= startOfNextLocalDay` (`!now.isBefore(overdueDeadline)`).
      */
+    fun isOverdueSchedule(
+        dueDateLocal: LocalDate,
+        now: ZonedDateTime = timeProvider.nowZoned(),
+    ): Boolean {
+        val overdueDeadline = overdueDeadlineInstant(dueDateLocal, now.zone)
+        return !now.isBefore(overdueDeadline)
+    }
+
     fun isScheduleExpired(
         dueDateLocal: LocalDate,
         dueTimeLocal: LocalTime?,
         now: ZonedDateTime = timeProvider.nowZoned(),
-    ): Boolean {
-        val deadline = deadlineInstant(dueDateLocal, dueTimeLocal, now.zone)
-        return !now.isBefore(deadline)
-    }
+    ): Boolean = isOverdueSchedule(dueDateLocal, now)
 
     fun isExpired(
         occurrence: TaskOccurrence,
         now: ZonedDateTime = timeProvider.nowZoned(),
-    ): Boolean = isScheduleExpired(occurrence.dueDateLocal, occurrence.dueTimeLocal, now)
+    ): Boolean = isOverdueSchedule(occurrence.dueDateLocal, now)
+
+    /**
+     * True when [occurrence] is still `PENDING`, not archived, still on its assigned local
+     * calendar day (not yet Overdue), and its scheduled block end (or due time) has passed.
+     */
+    fun isLate(
+        occurrence: TaskOccurrence,
+        now: ZonedDateTime = timeProvider.nowZoned(),
+    ): Boolean {
+        if (occurrence.isArchived || occurrence.status != OccurrenceStatus.PENDING) return false
+        return isScheduleLate(
+            dueDateLocal = occurrence.dueDateLocal,
+            endTimeLocal = occurrence.endTimeLocal,
+            dueTimeLocal = occurrence.dueTimeLocal,
+            now = now,
+        )
+    }
+
+    fun isScheduleLate(
+        dueDateLocal: LocalDate,
+        endTimeLocal: LocalTime?,
+        dueTimeLocal: LocalTime?,
+        now: ZonedDateTime = timeProvider.nowZoned(),
+    ): Boolean {
+        if (isOverdueSchedule(dueDateLocal, now)) return false
+        if (dueDateLocal != now.toLocalDate()) return false
+        val lateInstant = lateThresholdInstant(dueDateLocal, endTimeLocal, dueTimeLocal, now.zone)
+            ?: return false
+        return !now.isBefore(lateInstant)
+    }
 
     /**
      * Classifies a single [TaskOccurrence] relative to [now].
      *
-     * Explicit handling of inconsistent states:
-     * - Archived occurrences always resolve to [TaskSection.ARCHIVED] regardless of status.
+     * Explicit handling of states:
+     * - Archived occurrences always resolve to [TaskSection.ARCHIVED].
      * - Completed occurrences missing [TaskOccurrence.completedAtEpochMs], or completed on a
      *   different local day, return `null` (not displayed on Today's active dashboard).
-     * - [OccurrenceStatus.MISSED] occurrences always resolve to [TaskSection.OVERDUE] even if
-     *   inconsistently paired with a future date, until explicitly rescheduled to [OccurrenceStatus.PENDING].
+     * - [OccurrenceStatus.MISSED] occurrences resolve to [TaskSection.OVERDUE] until healed or
+     *   rescheduled.
+     * - [OccurrenceStatus.PENDING] occurrences on [now.toLocalDate()] stay in [TaskSection.TODAY]
+     *   even after their scheduled block end (`endTimeLocal`) or `dueTimeLocal` passes (Late).
+     *   They move to [TaskSection.OVERDUE] only once the local calendar day ends (`now >= midnight`).
      */
     fun classifyOccurrence(
         occurrence: TaskOccurrence,
@@ -90,7 +151,7 @@ class TaskClassificationEngine @Inject constructor(
             }
             OccurrenceStatus.MISSED -> TaskSection.OVERDUE
             OccurrenceStatus.PENDING -> when {
-                isExpired(occurrence, now) -> TaskSection.OVERDUE
+                isOverdueSchedule(occurrence.dueDateLocal, now) -> TaskSection.OVERDUE
                 occurrence.dueDateLocal == today -> TaskSection.TODAY
                 occurrence.dueDateLocal.isAfter(today) -> TaskSection.UPCOMING
                 else -> TaskSection.OVERDUE

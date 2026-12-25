@@ -6,7 +6,9 @@ import com.daymark.app.domain.model.ReminderLeadTime
 import com.daymark.app.domain.model.ReminderScheduleState
 import com.daymark.app.domain.notification.HapticController
 import com.daymark.app.domain.notification.HapticSignal
+import com.daymark.app.domain.notification.NotificationPostResult
 import com.daymark.app.domain.notification.ReminderPlatformScheduler
+import com.daymark.app.domain.notification.TaskNotificationPresenter
 import com.daymark.app.domain.repository.PreferencesRepository
 import com.daymark.app.domain.repository.ReminderRepository
 import com.daymark.app.domain.usecase.ReconcileRemindersUseCase
@@ -28,6 +30,7 @@ data class NotificationSettingsUiState(
     val soundAndVibration: Boolean = true,
     val quickCompleteAction: Boolean = true,
     val hasPostNotificationsPermission: Boolean = true,
+    val appNotificationsEnabled: Boolean = true,
     val canScheduleExactAlarms: Boolean = true,
     val ignoringBatteryOptimizations: Boolean = true,
     val channelSoundEnabled: Boolean = true,
@@ -36,6 +39,7 @@ data class NotificationSettingsUiState(
     val dndActive: Boolean = false,
     val scheduledRemindersCount: Int = 0,
     val permissionBlockedRemindersCount: Int = 0,
+    val lastTestNotificationResult: NotificationPostResult? = null,
 )
 
 @HiltViewModel
@@ -43,17 +47,20 @@ class NotificationSettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     reminderRepository: ReminderRepository,
     private val platformScheduler: ReminderPlatformScheduler,
+    private val notificationPresenter: TaskNotificationPresenter,
     private val reconcileRemindersUseCase: ReconcileRemindersUseCase,
     private val hapticController: HapticController,
 ) : ViewModel() {
 
     private val refreshTick = MutableStateFlow(0L)
+    private val testResult = MutableStateFlow<NotificationPostResult?>(null)
 
     val uiState: StateFlow<NotificationSettingsUiState> = combine(
         preferencesRepository.observePreferences(),
         reminderRepository.observeAllReminders(),
         refreshTick,
-    ) { prefs, reminders, _ ->
+        testResult,
+    ) { prefs, reminders, _, latestTestResult ->
         val permissions = platformScheduler.getPermissionStatusSnapshot(prefs.notificationsEnabled)
         NotificationSettingsUiState(
             localNotificationsEnabled = prefs.notificationsEnabled,
@@ -62,6 +69,7 @@ class NotificationSettingsViewModel @Inject constructor(
             soundAndVibration = prefs.soundAndVibrationEnabled,
             quickCompleteAction = prefs.quickCompleteActionEnabled,
             hasPostNotificationsPermission = permissions.hasPostNotificationsPermission,
+            appNotificationsEnabled = permissions.appNotificationsEnabled,
             canScheduleExactAlarms = permissions.canScheduleExactAlarms,
             ignoringBatteryOptimizations = permissions.ignoringBatteryOptimizations,
             channelSoundEnabled = permissions.channelSoundEnabled,
@@ -77,12 +85,24 @@ class NotificationSettingsViewModel @Inject constructor(
             permissionBlockedRemindersCount = reminders.count {
                 it.isEnabled && it.scheduleState == ReminderScheduleState.PERMISSION_BLOCKED
             },
+            lastTestNotificationResult = latestTestResult,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = NotificationSettingsUiState(),
     )
+
+    fun sendTestNotification() {
+        viewModelScope.launch {
+            hapticController.perform(HapticSignal.SELECTION)
+            val result = notificationPresenter.postTestNotification(
+                soundAndVibration = uiState.value.soundAndVibration,
+            )
+            testResult.value = result
+            refreshTick.update { it + 1L }
+        }
+    }
 
     fun refreshPermissionsAndReconcile() {
         refreshTick.update { it + 1L }

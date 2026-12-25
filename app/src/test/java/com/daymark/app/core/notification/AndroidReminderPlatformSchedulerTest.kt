@@ -188,7 +188,7 @@ class AndroidReminderPlatformSchedulerTest {
             soundAndVibration = true,
             showQuickComplete = true,
         )
-        assertTrue(posted)
+        assertTrue(posted.isPosted)
         assertEquals(1, shadowNotificationManager.allNotifications.size)
         val postedNotif = shadowNotificationManager.allNotifications.first()
         assertEquals(1, postedNotif.actions.size)
@@ -201,7 +201,7 @@ class AndroidReminderPlatformSchedulerTest {
                 alarmRequestCode = code,
                 soundAndVibration = false,
                 showQuickComplete = false,
-            ),
+            ).isPosted,
         )
         assertEquals(1, shadowNotificationManager.allNotifications.size)
 

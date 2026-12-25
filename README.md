@@ -7,7 +7,7 @@ Core task management works **100% offline** with no account, no cloud backend, a
 ## Current Baseline Version
 
 - **Package / Application ID:** `com.daymark.app`
-- **Version:** `2.4.0` (`versionCode = 1`, pre-distribution baseline)
+- **Current Gradle Baseline:** `2.5.0` (`versionCode = 250`; v2.5.1 Phases 1–6 code & docs verified, pending version bump and release packaging authorization)
 - **Android compatibility:** Android 8.0 (API 26) or newer (`targetSdk = 35`)
 - **Distribution:** Official [GitHub Releases](https://github.com/Abhishekh-coder/Daymark-/releases) (not distributed on Google Play)
 
@@ -15,11 +15,11 @@ Core task management works **100% offline** with no account, no cloud backend, a
 
 ## Main Features
 
-- **12 native Jetpack Compose screens:** Main To-Do Dashboard, 4-stage swipe-capable Add Task flow, Edit Task, Upcoming Tasks, Daily Progress, Strict Tracking, Task Archive, Settings, Appearance Settings, Notification Settings, Data Management & Backup, and Personal Profile.
-- **Eisenhower Priority & Smart Sections:** Automatic Overdue, Today, Upcoming, and Completed classification with deterministic priority ordering (`now >= deadline`). Overdue tasks never inflate Today's completion percentage.
+- **13 native Jetpack Compose screens:** Main To-Do Dashboard, 4-stage swipe-capable Add Task + Bulk Add flow, Edit Task, Upcoming Tasks, Daily Progress, Strict Tracking, Task Archive, Settings, Appearance Settings, Notification Settings, **Permissions & Notifications Hub**, Data Management & Backup, and Personal Profile.
+- **Eisenhower Priority & Smart Sections:** Automatic Overdue, Today (including same-day `Late` tasks past `endTimeLocal`), Upcoming, and Completed classification with deterministic priority ordering. Overdue tasks never inflate Today's completion percentage.
 - **Recurring Tasks & Grouped Upcoming View:** Daily, multi-weekday Weekly, and Monthly (`1–31` / last day of month) recurrence over a 14-day idempotent rolling horizon with Room V2 `rootSeriesId` lineage uniqueness. Upcoming groups each recurring series into one expandable primary card showing its next scheduled occurrence.
-- **Full Lifecycle & Recurring Scopes:** Completion with exact Undo restoration, rescheduling, archiving/restoring, 3-scope recurring edit, and 3-scope recurring deletion (`This occurrence`, `This and future occurrences`, `Entire series`) keyed strictly by ID/series ID.
-- **Local Reminders & Diagnostics:** On-device `AlarmManager` scheduling (honest exact/inexact handling), Quick Complete action, reboot/timezone/exact-alarm-permission receivers, and Android channel sound/importance/ringer/DND diagnostics.
+- **Full Lifecycle & Recurring Scopes:** Completion & checkbox Undo restoration, rescheduling, archiving/restoring, 3-scope recurring edit, 3-scope recurring deletion (`This occurrence`, `This and future occurrences`, `Entire series`), and Start → End time picker chaining.
+- **Local Reminders, Retry Recovery & Permission Hub:** On-device `AlarmManager` scheduling (exact + `setAndAllowWhileIdle` inexact fallback), structured `NotificationPostResult` tracking, bounded `POST_FAILED` retry alarms (`1m / 5m / 15m`, max 3 automatic retries), **Daily Pending Tasks Reminder**, in-app **Send Test Notification**, reboot/timezone/exact-alarm-permission receivers, and live `ON_RESUME` **Permissions & Notifications** diagnostics.
 - **Analytics & Strict Tracking:** Daily Progress charts, on-time vs. late completion tracking, missed-deadline rollover audit history, and analytics-only `DailyRolloverMaintenanceWorker`.
 - **Encrypted Backup & Portability:** Passphrase-encrypted `.daymark` backups (AES-256-GCM, PBKDF2-HMAC-SHA256 `600,000` iterations, canonical 9-field AAD), Replace and Safe Merge restore, read-only RFC-4180 CSV export, and Android Storage Access Framework integration.
 - **Themes, Typography & Quiet Motion:** Light, Dark, System, and Monochrome themes; locally bundled OFL fonts (`Manrope`, `Source Sans 3`, `Fira Code`); app-wide motion system honoring Android reduced-motion settings.
@@ -48,10 +48,11 @@ Full setup steps: [Update Guide](docs/UPDATE_GUIDE.md).
 
 ## Known Limitations
 
-- **Latest bug-fix sprint hardware verification pending:** Physical-device verification of audible notification playback, Gboard/system keyboard dismissal, and Android instrumentation tests for the latest sprint has not yet been executed (unit tests `129/129`, lint, and signed release builds passed).
+- **v2.5.1 physical-device verification pending:** No device was attached (`adb devices -l` empty), so physical-device notification delivery, OnePlus/OxygenOS background behavior, and `androidTest` execution for v2.5.1 remain **NOT VERIFIED**. Automated verification passed `220/220` JVM/Robolectric tests (`44` suites), `assembleDebug`, `compileDebugAndroidTestKotlin`, and R8-minified `assembleRelease` (`lintDebug` has `1` pre-existing untouched error in `ProfileAvatar.kt:45`).
+- **Inexact `AlarmManager` fallback & Doze/OEM timing:** When `SCHEDULE_EXACT_ALARM` is unavailable or revoked, reminders and `POST_FAILED` retry alarms fall back to `AlarmManagerCompat.setAndAllowWhileIdle(...)`, which is inexact and subject to Android Doze, App Standby, and OEM battery-optimization deferrals.
 - **Local database encryption:** V1 uses standard OS-sandboxed Room/SQLite (`daymark.db`, schema V2; not claimed encrypted at rest). Portable `.daymark` backups are passphrase-encrypted with AES-256-GCM.
-- **Cross-store boundary:** Room and DataStore Preferences are not one atomic transaction (addressed with explicit partial-success reporting and `pending_obsolete_alarm_cancels` startup cleanup).
-- **OEM variations:** Document picker UI and background alarm behavior can vary across Android OEM skins; Android channel sound settings cannot be overridden programmatically once a channel is created.
+- **Cross-store boundary:** Room and DataStore Preferences are not one atomic transaction (addressed with explicit partial-success reporting, `pending_obsolete_alarm_cancels`, `postedInProcessGuard`, and `activeNotifications` reconciliation).
+- **OEM variations:** Document picker UI and OEM background/Auto-launch settings (e.g., OxygenOS) cannot be queried directly by Android apps; Android channel sound settings cannot be overridden programmatically once a channel is created.
 - **License:** Not yet selected by the repository owner.
 
 ## Privacy & Security

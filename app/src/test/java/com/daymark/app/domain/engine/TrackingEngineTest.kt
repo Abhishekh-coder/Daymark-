@@ -82,16 +82,16 @@ class TrackingEngineTest {
             nowEpochMs = initialNow.toInstant().toEpochMilli(),
         )
 
-        assertEquals(2, firstBatch.updatedOccurrences.size)
-        assertEquals(setOf("timed-expired", "allday-yesterday"), firstBatch.updatedOccurrences.map { it.id }.toSet())
+        assertEquals(1, firstBatch.updatedOccurrences.size)
+        assertEquals(setOf("allday-yesterday"), firstBatch.updatedOccurrences.map { it.id }.toSet())
         assertTrue(firstBatch.updatedOccurrences.all { it.status == OccurrenceStatus.MISSED && it.wasEverOverdue })
-        assertEquals(2, firstBatch.missedEvents.size)
+        assertEquals(1, firstBatch.missedEvents.size)
         assertTrue(firstBatch.missedEvents.all { it.eventType == TaskEventType.MARKED_MISSED })
 
         // Repeated run against updated occurrences + recorded MARKED_MISSED events produces 0 updates & 0 duplicate events
         val secondPassOccurrences = listOf(
+            timedExpired,
             firstBatch.updatedOccurrences[0],
-            firstBatch.updatedOccurrences[1],
             allDayTodayStillValid,
             timedArchived,
         )
@@ -108,9 +108,10 @@ class TrackingEngineTest {
     @Test
     fun `rescheduled task that misses revised deadline receives a new MARKED_MISSED event for revised window`() {
         val dec10 = LocalDate.of(2026, 12, 10)
-        val firstMissNow = ZonedDateTime.of(2026, 12, 10, 10, 5, 0, 0, zone)
+        val dec11 = LocalDate.of(2026, 12, 11)
+        val firstMissNow = ZonedDateTime.of(dec11, LocalTime.of(0, 5), zone)
         val rescheduleEpoch = firstMissNow.plusMinutes(5).toInstant().toEpochMilli()
-        val secondMissNow = ZonedDateTime.of(2026, 12, 10, 15, 5, 0, 0, zone)
+        val secondMissNow = ZonedDateTime.of(dec11.plusDays(1), LocalTime.of(0, 5), zone)
 
         val occAfterFirstMiss = TaskOccurrence(
             id = "resched-miss",
@@ -124,6 +125,7 @@ class TrackingEngineTest {
             updatedAtEpochMs = firstMissNow.toInstant().toEpochMilli(),
         )
         val occRescheduled = occAfterFirstMiss.copy(
+            dueDateLocal = dec11,
             dueTimeLocal = LocalTime.of(15, 0),
             status = OccurrenceStatus.PENDING,
             updatedAtEpochMs = rescheduleEpoch,
@@ -143,7 +145,7 @@ class TrackingEngineTest {
                 eventType = TaskEventType.MARKED_MISSED,
                 previousStateJson = "PENDING|2026-12-10|10:00",
                 newStateJson = "2026-12-10|10:00",
-                localDateKey = dec10,
+                localDateKey = dec11,
                 occurredAtEpochMs = firstMissNow.toInstant().toEpochMilli(),
             ),
             TaskEvent(
@@ -151,8 +153,8 @@ class TrackingEngineTest {
                 occurrenceId = occRescheduled.id,
                 eventType = TaskEventType.RESCHEDULED,
                 previousStateJson = "2026-12-10|10:00|MISSED",
-                newStateJson = "2026-12-10|15:00|PENDING",
-                localDateKey = dec10,
+                newStateJson = "2026-12-11|15:00|PENDING",
+                localDateKey = dec11,
                 occurredAtEpochMs = rescheduleEpoch,
             ),
         )
@@ -165,7 +167,7 @@ class TrackingEngineTest {
         )
         assertEquals(1, secondMissBatch.updatedOccurrences.size)
         assertEquals(1, secondMissBatch.missedEvents.size)
-        assertEquals("win:2:e3:2026-12-10|15:00", secondMissBatch.missedEvents.first().newStateJson)
+        assertEquals("win:2:e3:2026-12-11|15:00", secondMissBatch.missedEvents.first().newStateJson)
 
         // Running again must not emit a duplicate for 15:00 window
         val thirdBatch = trackingEngine.detectNewlyMissedOccurrences(
@@ -200,8 +202,8 @@ class TrackingEngineTest {
             ),
         )
 
-        // 1. Miss Deadline A (10:00)
-        val missANow = ZonedDateTime.of(2026, 12, 10, 10, 5, 0, 0, zone)
+        // 1. Miss Deadline A (Dec 10 -> midnight rollover on Dec 11)
+        val missANow = ZonedDateTime.of(2026, 12, 11, 0, 5, 0, 0, zone)
         val missABatch = trackingEngine.detectNewlyMissedOccurrences(
             occurrences = listOf(occA1),
             existingEvents = events,
@@ -220,9 +222,11 @@ class TrackingEngineTest {
             ).missedEvents.isEmpty(),
         )
 
-        // 2. Reschedule to Deadline B (14:00) & Miss B
+        // 2. Reschedule to Deadline B (Dec 11) & Miss B (midnight rollover Dec 12)
+        val dec11 = LocalDate.of(2026, 12, 11)
         val reschedBEpoch = missANow.plusMinutes(10).toInstant().toEpochMilli()
         val occB = missABatch.updatedOccurrences.first().copy(
+            dueDateLocal = dec11,
             dueTimeLocal = LocalTime.of(14, 0),
             status = OccurrenceStatus.PENDING,
             updatedAtEpochMs = reschedBEpoch,
@@ -233,12 +237,12 @@ class TrackingEngineTest {
                 occurrenceId = occB.id,
                 eventType = TaskEventType.RESCHEDULED,
                 previousStateJson = "2026-12-10|10:00|MISSED",
-                newStateJson = "2026-12-10|14:00|PENDING",
-                localDateKey = dec10,
+                newStateJson = "2026-12-11|14:00|PENDING",
+                localDateKey = dec11,
                 occurredAtEpochMs = reschedBEpoch,
             ),
         )
-        val missBNow = ZonedDateTime.of(2026, 12, 10, 14, 5, 0, 0, zone)
+        val missBNow = ZonedDateTime.of(2026, 12, 12, 0, 5, 0, 0, zone)
         val missBBatch = trackingEngine.detectNewlyMissedOccurrences(
             occurrences = listOf(occB),
             existingEvents = events,
@@ -257,9 +261,11 @@ class TrackingEngineTest {
             ).missedEvents.isEmpty(),
         )
 
-        // 3. Reschedule back to Deadline A's exact date/time (Dec 10 10:00) & Miss again
+        // 3. Reschedule back to Deadline A's exact time (Dec 12 10:00 -> miss at Dec 13 midnight)
+        val dec12 = LocalDate.of(2026, 12, 12)
         val reschedA2Epoch = missBNow.plusMinutes(10).toInstant().toEpochMilli()
         val occA2 = missBBatch.updatedOccurrences.first().copy(
+            dueDateLocal = dec12,
             dueTimeLocal = LocalTime.of(10, 0),
             status = OccurrenceStatus.PENDING,
             updatedAtEpochMs = reschedA2Epoch,
@@ -269,13 +275,13 @@ class TrackingEngineTest {
                 id = "ev-resched-a2",
                 occurrenceId = occA2.id,
                 eventType = TaskEventType.RESCHEDULED,
-                previousStateJson = "2026-12-10|14:00|MISSED",
-                newStateJson = "2026-12-10|10:00|PENDING",
-                localDateKey = dec10,
+                previousStateJson = "2026-12-11|14:00|MISSED",
+                newStateJson = "2026-12-12|10:00|PENDING",
+                localDateKey = dec12,
                 occurredAtEpochMs = reschedA2Epoch,
             ),
         )
-        val missA2Now = ZonedDateTime.of(2026, 12, 10, 14, 20, 0, 0, zone)
+        val missA2Now = ZonedDateTime.of(2026, 12, 13, 0, 5, 0, 0, zone)
         val missA2Batch = trackingEngine.detectNewlyMissedOccurrences(
             occurrences = listOf(occA2),
             existingEvents = events,

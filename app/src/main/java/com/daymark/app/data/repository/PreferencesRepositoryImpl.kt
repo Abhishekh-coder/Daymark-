@@ -6,6 +6,7 @@ import com.daymark.app.domain.model.ThemeMode
 import com.daymark.app.domain.model.UserPreferences
 import com.daymark.app.domain.repository.ObsoleteAlarmCancelTarget
 import com.daymark.app.domain.repository.PreferencesRepository
+import com.daymark.app.domain.repository.ReminderRetryMetadata
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 import javax.inject.Inject
@@ -67,5 +68,20 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun removePendingObsoleteAlarmCancels(targets: List<ObsoleteAlarmCancelTarget>) {
         preferencesDataStore.removePendingObsoleteAlarmCancels(targets)
+    }
+
+    override suspend fun getReminderRetryMetadata(): Map<String, ReminderRetryMetadata> =
+        preferencesDataStore.getReminderRetryMetadata()
+
+    override suspend fun upsertReminderRetryMetadata(metadata: ReminderRetryMetadata) {
+        preferencesDataStore.upsertReminderRetryMetadata(metadata)
+    }
+
+    override suspend fun clearReminderRetryMetadata(occurrenceId: String) {
+        preferencesDataStore.clearReminderRetryMetadata(occurrenceId)
+    }
+
+    override suspend fun retainReminderRetryMetadataForIds(validOccurrenceIds: Set<String>) {
+        preferencesDataStore.retainReminderRetryMetadataForIds(validOccurrenceIds)
     }
 }

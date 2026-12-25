@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.AlarmManagerCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.daymark.app.domain.model.Reminder
 import com.daymark.app.domain.model.TaskOccurrence
@@ -35,6 +36,9 @@ class AndroidReminderPlatformScheduler @Inject constructor(
     override fun getPermissionStatusSnapshot(notificationsEnabledInPrefs: Boolean): PermissionStatusSnapshot {
         NotificationChannels.ensureCreated(context)
         val hasPostNotifications = hasPostNotificationsPermission(context)
+        val runtimePermissionRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val appNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val exactAlarmApplicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         val exactAllowed = canScheduleExactAlarms(alarmManager)
         val powerManager = context.getSystemService(PowerManager::class.java)
         val ignoringBattery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && powerManager != null) {
@@ -48,9 +52,46 @@ class AndroidReminderPlatformScheduler @Inject constructor(
         } else {
             null
         }
-        val channelSoundEnabled = taskChannel == null || taskChannel.sound != null
-        val channelImportanceSufficient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && taskChannel != null) {
-            taskChannel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+        val summaryChannel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager?.getNotificationChannel(NotificationChannels.CHANNEL_OVERDUE_SUMMARY)
+        } else {
+            null
+        }
+        val isOOrAbove = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val reminderChannelExists = !isOOrAbove || taskChannel != null
+        val reminderChannelImportance = if (isOOrAbove) {
+            taskChannel?.importance ?: NotificationManager.IMPORTANCE_NONE
+        } else {
+            NotificationManager.IMPORTANCE_HIGH
+        }
+        val channelSoundEnabled = if (isOOrAbove) {
+            taskChannel != null && taskChannel.sound != null
+        } else {
+            true
+        }
+        val channelImportanceSufficient = if (isOOrAbove) {
+            taskChannel != null && taskChannel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+        } else {
+            true
+        }
+        val reminderChannelVibrationEnabled = if (isOOrAbove) {
+            taskChannel?.shouldVibrate() == true
+        } else {
+            true
+        }
+        val summaryChannelExists = !isOOrAbove || summaryChannel != null
+        val summaryChannelImportance = if (isOOrAbove) {
+            summaryChannel?.importance ?: NotificationManager.IMPORTANCE_NONE
+        } else {
+            NotificationManager.IMPORTANCE_DEFAULT
+        }
+        val summaryChannelSoundEnabled = if (isOOrAbove) {
+            summaryChannel != null && summaryChannel.sound != null
+        } else {
+            true
+        }
+        val summaryChannelVibrationEnabled = if (isOOrAbove) {
+            summaryChannel?.shouldVibrate() == true
         } else {
             true
         }
@@ -69,6 +110,16 @@ class AndroidReminderPlatformScheduler @Inject constructor(
             channelImportanceSufficient = channelImportanceSufficient,
             deviceRingerNormal = deviceRingerNormal,
             dndActive = dndActive,
+            appNotificationsEnabled = appNotificationsEnabled,
+            reminderChannelExists = reminderChannelExists,
+            reminderChannelImportance = reminderChannelImportance,
+            reminderChannelVibrationEnabled = reminderChannelVibrationEnabled,
+            summaryChannelExists = summaryChannelExists,
+            summaryChannelSoundEnabled = summaryChannelSoundEnabled,
+            summaryChannelImportance = summaryChannelImportance,
+            summaryChannelVibrationEnabled = summaryChannelVibrationEnabled,
+            exactAlarmApplicable = exactAlarmApplicable,
+            runtimeNotificationPermissionRequired = runtimePermissionRequired,
         )
     }
 
@@ -113,6 +164,56 @@ class AndroidReminderPlatformScheduler @Inject constructor(
         val manager = alarmManager
         val requestCode = effectiveRequestCode(occurrenceId, alarmRequestCode)
         val existing = buildOccurrencePendingIntent(
+            context = context,
+            occurrenceId = occurrenceId,
+            requestCode = requestCode,
+            flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (existing != null) {
+            manager?.cancel(existing)
+            existing.cancel()
+        }
+    }
+
+    override fun scheduleOccurrenceRetryAlarm(
+        occurrenceId: String,
+        triggerAtEpochMs: Long,
+    ): AlarmDispatchResult {
+        if (!hasPostNotificationsPermission(context)) {
+            return AlarmDispatchResult(
+                outcome = AlarmScheduleOutcome.PERMISSION_BLOCKED,
+                scheduledTriggerEpochMs = triggerAtEpochMs,
+            )
+        }
+        val manager = alarmManager ?: return AlarmDispatchResult(
+            outcome = AlarmScheduleOutcome.PERMISSION_BLOCKED,
+            scheduledTriggerEpochMs = triggerAtEpochMs,
+        )
+        val requestCode = AlarmRequestCode.retryForOccurrence(occurrenceId)
+        val pendingIntent = buildRetryPendingIntent(
+            context = context,
+            occurrenceId = occurrenceId,
+            requestCode = requestCode,
+            flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return AlarmDispatchResult(
+            outcome = AlarmScheduleOutcome.EXPIRED_OR_INELIGIBLE,
+            scheduledTriggerEpochMs = null,
+        )
+        val outcome = scheduleAlarmCompat(
+            manager = manager,
+            triggerAtEpochMs = triggerAtEpochMs,
+            pendingIntent = pendingIntent,
+        )
+        return AlarmDispatchResult(
+            outcome = outcome,
+            scheduledTriggerEpochMs = triggerAtEpochMs,
+        )
+    }
+
+    override fun cancelOccurrenceRetryAlarm(occurrenceId: String) {
+        val manager = alarmManager
+        val requestCode = AlarmRequestCode.retryForOccurrence(occurrenceId)
+        val existing = buildRetryPendingIntent(
             context = context,
             occurrenceId = occurrenceId,
             requestCode = requestCode,
@@ -186,6 +287,7 @@ class AndroidReminderPlatformScheduler @Inject constructor(
 
     companion object {
         const val ACTION_FIRE_REMINDER = "com.daymark.app.action.FIRE_REMINDER"
+        const val ACTION_RETRY_REMINDER = "com.daymark.app.action.RETRY_REMINDER"
         const val ACTION_FIRE_OVERDUE_SUMMARY = "com.daymark.app.action.FIRE_OVERDUE_SUMMARY"
         const val ACTION_QUICK_COMPLETE = "com.daymark.app.action.QUICK_COMPLETE"
         const val EXTRA_OCCURRENCE_ID = "extra_occurrence_id"
@@ -219,6 +321,20 @@ class AndroidReminderPlatformScheduler @Inject constructor(
             val intent = Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_FIRE_REMINDER
                 data = Uri.parse("daymark://reminder/$occurrenceId")
+                putExtra(EXTRA_OCCURRENCE_ID, occurrenceId)
+            }
+            return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+        }
+
+        fun buildRetryPendingIntent(
+            context: Context,
+            occurrenceId: String,
+            requestCode: Int,
+            flags: Int,
+        ): PendingIntent? {
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = ACTION_RETRY_REMINDER
+                data = Uri.parse("daymark://reminder-retry/$occurrenceId")
                 putExtra(EXTRA_OCCURRENCE_ID, occurrenceId)
             }
             return PendingIntent.getBroadcast(context, requestCode, intent, flags)

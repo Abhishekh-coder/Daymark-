@@ -11,6 +11,12 @@ data class ObsoleteAlarmCancelTarget(
     val alarmRequestCode: Int,
 )
 
+data class ReminderRetryMetadata(
+    val occurrenceId: String,
+    val retryCount: Int,
+    val lastAttemptEpochMs: Long,
+)
+
 interface PreferencesRepository {
     fun observePreferences(): Flow<UserPreferences>
     suspend fun setThemeMode(mode: ThemeMode)
@@ -26,4 +32,8 @@ interface PreferencesRepository {
     suspend fun getPendingObsoleteAlarmCancels(): List<ObsoleteAlarmCancelTarget> = emptyList()
     suspend fun enqueuePendingObsoleteAlarmCancels(targets: List<ObsoleteAlarmCancelTarget>) {}
     suspend fun removePendingObsoleteAlarmCancels(targets: List<ObsoleteAlarmCancelTarget>) {}
+    suspend fun getReminderRetryMetadata(): Map<String, ReminderRetryMetadata> = emptyMap()
+    suspend fun upsertReminderRetryMetadata(metadata: ReminderRetryMetadata) {}
+    suspend fun clearReminderRetryMetadata(occurrenceId: String) {}
+    suspend fun retainReminderRetryMetadataForIds(validOccurrenceIds: Set<String>) {}
 }

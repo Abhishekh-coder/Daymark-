@@ -1,9 +1,12 @@
 package com.daymark.app.presentation.screens.edittask
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.daymark.app.presentation.motion.DaymarkAnimatedModal
+import com.daymark.app.presentation.motion.DaymarkModalScaffold
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
@@ -13,7 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -34,14 +38,18 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.domain.model.RecurringEditScope
@@ -54,6 +62,7 @@ import com.daymark.app.presentation.components.EisenhowerPrioritySelector
 import com.daymark.app.presentation.components.LocalReminderConfigurationContent
 import com.daymark.app.presentation.components.RecurrenceConfigurationContent
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
+import com.daymark.app.presentation.theme.DaymarkSizes
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -75,9 +84,26 @@ fun EditTaskScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var activeTimePicker by remember { mutableStateOf<EditTimePickerTarget?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var activeTimePicker by rememberSaveable { mutableStateOf<EditTimePickerTarget?>(null) }
     var handledActionToken by remember { mutableStateOf(state.completedActionToken) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    val handleExitRequest = {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        if (state.hasUnsavedChanges && !state.isSaving) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = state.hasUnsavedChanges && !state.isSaving) {
+        handleExitRequest()
+    }
 
     LaunchedEffect(state.completedActionToken) {
         if (state.completedActionToken > handledActionToken) {
@@ -97,12 +123,12 @@ fun EditTaskScreen(
         ) {
             DaymarkSubScreenHeader(
                 title = "Edit Task",
-                onBackClick = onBack,
+                onBackClick = handleExitRequest,
                 trailingContent = {
                     if (!state.notFound && !state.isLoading) {
                         IconButton(
                             onClick = { showDeleteDialog = true },
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(DaymarkSizes.TouchTargetMin),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Delete,
@@ -149,10 +175,16 @@ fun EditTaskScreen(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
+                            .imePadding()
                             .padding(DaymarkSpacing.GutterMd),
                         verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
                     ) {
                         DaymarkSectionCard {
+                            Text(
+                                text = "Task Details",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             DaymarkTextField(
                                 value = state.title,
                                 onValueChange = viewModel::updateTitle,
@@ -207,6 +239,19 @@ fun EditTaskScreen(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
+                                } else if (state.isLate) {
+                                    val semantic = com.daymark.app.presentation.theme.LocalDaymarkColors.current
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = semantic.warningContainer,
+                                    ) {
+                                        Text(
+                                            text = "Late",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = semantic.warning,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
 
@@ -231,6 +276,14 @@ fun EditTaskScreen(
                                     value = state.endTime?.format(EditTimeFmt) ?: "Not set",
                                     onClick = { activeTimePicker = EditTimePickerTarget.END },
                                     modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            state.timeBlockError?.let { errorMsg ->
+                                Text(
+                                    text = errorMsg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
                                 )
                             }
 
@@ -317,24 +370,28 @@ fun EditTaskScreen(
                                 val cancelInteraction = remember { MutableInteractionSource() }
                                 val saveInteraction = remember { MutableInteractionSource() }
                                 OutlinedButton(
-                                    onClick = onBack,
+                                    onClick = handleExitRequest,
                                     interactionSource = cancelInteraction,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = DaymarkSizes.ButtonHeight)
                                         .daymarkPressFeedback(cancelInteraction),
                                 ) {
                                     Text("Cancel", style = MaterialTheme.typography.labelLarge)
                                 }
                                 Button(
-                                    onClick = viewModel::saveTask,
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        viewModel.saveTask()
+                                    },
                                     enabled = !state.isSaving,
                                     interactionSource = saveInteraction,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = DaymarkSizes.ButtonHeight)
                                         .daymarkPressFeedback(saveInteraction, enabled = !state.isSaving),
                                 ) {
                                     Text(
@@ -351,7 +408,7 @@ fun EditTaskScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .heightIn(min = DaymarkSizes.ButtonHeight)
                                     .daymarkPressFeedback(deleteInteraction),
                             ) {
                                 Text(
@@ -376,28 +433,53 @@ fun EditTaskScreen(
     }
 
     activeTimePicker?.let { target ->
-        when (target) {
-            EditTimePickerTarget.START -> DaymarkTimePickerDialog(
-                title = "Select Start Time (Block)",
-                initialTime = state.startTime ?: LocalTime.of(9, 0),
-                onTimeSelected = { viewModel.updateStartTime(it) },
-                onClear = { viewModel.updateStartTime(null) },
-                onDismiss = { activeTimePicker = null },
-            )
-            EditTimePickerTarget.END -> DaymarkTimePickerDialog(
-                title = "Select End Time (Block)",
-                initialTime = state.endTime ?: LocalTime.of(10, 0),
-                onTimeSelected = { viewModel.updateEndTime(it) },
-                onClear = { viewModel.updateEndTime(null) },
-                onDismiss = { activeTimePicker = null },
-            )
-            EditTimePickerTarget.DUE -> DaymarkTimePickerDialog(
-                title = "Select Due Time (Deadline)",
-                initialTime = state.dueTime ?: LocalTime.of(17, 0),
-                onTimeSelected = { viewModel.updateDueTime(it) },
-                onClear = { viewModel.updateDueTime(null) },
-                onDismiss = { activeTimePicker = null },
-            )
+        androidx.compose.runtime.key(target) {
+            when (target) {
+                EditTimePickerTarget.START -> DaymarkTimePickerDialog(
+                    title = "Select Start Time (Block)",
+                    initialTime = state.startTime ?: LocalTime.of(9, 0),
+                    onTimeSelected = { picked ->
+                        if (activeTimePicker == EditTimePickerTarget.START) {
+                            val shouldOpenEnd = state.endTime == null
+                            viewModel.updateStartTime(picked)
+                            activeTimePicker = if (shouldOpenEnd) EditTimePickerTarget.END else null
+                        }
+                    },
+                    onClear = { viewModel.updateStartTime(null) },
+                    onDismiss = { activeTimePicker = null },
+                )
+                EditTimePickerTarget.END -> {
+                    val suggestedEnd = state.endTime
+                        ?: state.startTime?.let { start ->
+                            if (start.hour < 23) start.plusHours(1) else LocalTime.of(23, 59)
+                        }
+                        ?: LocalTime.of(10, 0)
+                    DaymarkTimePickerDialog(
+                        title = "Select End Time (Block)",
+                        initialTime = suggestedEnd,
+                        onTimeSelected = { picked ->
+                            if (activeTimePicker == EditTimePickerTarget.END) {
+                                viewModel.updateEndTime(picked)
+                                activeTimePicker = null
+                            }
+                        },
+                        onClear = { viewModel.updateEndTime(null) },
+                        onDismiss = { activeTimePicker = null },
+                    )
+                }
+                EditTimePickerTarget.DUE -> DaymarkTimePickerDialog(
+                    title = "Select Due Time (Deadline)",
+                    initialTime = state.dueTime ?: LocalTime.of(17, 0),
+                    onTimeSelected = { picked ->
+                        if (activeTimePicker == EditTimePickerTarget.DUE) {
+                            viewModel.updateDueTime(picked)
+                            activeTimePicker = null
+                        }
+                    },
+                    onClear = { viewModel.updateDueTime(null) },
+                    onDismiss = { activeTimePicker = null },
+                )
+            }
         }
     }
 
@@ -421,6 +503,42 @@ fun EditTaskScreen(
             viewModel.deleteRecurringTask(scope)
         },
     )
+
+    DaymarkAnimatedModal(
+        visible = showDiscardDialog,
+        onDismissRequest = { showDiscardDialog = false },
+    ) {
+        DaymarkModalScaffold(
+            title = {
+                Text(
+                    text = "Discard unsaved changes?",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Text(
+                    text = "You have unsaved edits on this task. Leaving now will discard your changes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep Editing")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    },
+                ) {
+                    Text("Discard")
+                }
+            },
+        )
+    }
 }
 
 @Composable

@@ -43,15 +43,22 @@ class DeadlineCountdownFormatterTest {
     }
 
     @Test
-    fun `overdue timed deadlines and exact boundary format as overdue`() {
-        val occExact = occurrence(dueDate = LocalDate.of(2026, 12, 20), dueTime = LocalTime.of(10, 0))
-        assertEquals(DeadlineCountdown.Overdue("Overdue by < 1m"), formatter.formatForOccurrence(occExact, nowZoned))
+    fun `same-day late and post-midnight overdue deadlines format distinctly`() {
+        val occBlockExact = occurrence(
+            dueDate = LocalDate.of(2026, 12, 20),
+            startTime = LocalTime.of(6, 0),
+            endTime = LocalTime.of(10, 0),
+        )
+        assertEquals(DeadlineCountdown.Late("Late by < 1m"), formatter.formatForOccurrence(occBlockExact, nowZoned))
 
-        val occ3h20m = occurrence(dueDate = LocalDate.of(2026, 12, 20), dueTime = LocalTime.of(6, 40))
-        assertEquals(DeadlineCountdown.Overdue("Overdue by 3h 20m"), formatter.formatForOccurrence(occ3h20m, nowZoned))
+        val occLate3h20m = occurrence(dueDate = LocalDate.of(2026, 12, 20), dueTime = LocalTime.of(6, 40))
+        assertEquals(DeadlineCountdown.Late("Late by 3h 20m"), formatter.formatForOccurrence(occLate3h20m, nowZoned))
 
-        val occ2d5h = occurrence(dueDate = LocalDate.of(2026, 12, 18), dueTime = LocalTime.of(5, 0))
-        assertEquals(DeadlineCountdown.Overdue("Overdue by 2d 5h"), formatter.formatForOccurrence(occ2d5h, nowZoned))
+        val occOverdueYesterday = occurrence(dueDate = LocalDate.of(2026, 12, 19), dueTime = LocalTime.of(5, 0))
+        assertEquals(DeadlineCountdown.Overdue("Overdue by 10h"), formatter.formatForOccurrence(occOverdueYesterday, nowZoned))
+
+        val occOverdue2d = occurrence(dueDate = LocalDate.of(2026, 12, 18), dueTime = LocalTime.of(5, 0))
+        assertEquals(DeadlineCountdown.Overdue("Overdue by 1d 10h"), formatter.formatForOccurrence(occOverdue2d, nowZoned))
     }
 
     @Test
@@ -80,14 +87,14 @@ class DeadlineCountdownFormatterTest {
     }
 
     @Test
-    fun `start and end informational times do not override due time deadline`() {
+    fun `block endTime takes precedence over dueTime for same-day countdown and late transition`() {
         val occ = occurrence(
             dueDate = LocalDate.of(2026, 12, 20),
             startTime = LocalTime.of(8, 0),
             endTime = LocalTime.of(9, 0),
             dueTime = LocalTime.of(13, 0),
         )
-        assertEquals(DeadlineCountdown.Remaining("3h remaining"), formatter.formatForOccurrence(occ, nowZoned))
+        assertEquals(DeadlineCountdown.Late("Late by 1h"), formatter.formatForOccurrence(occ, nowZoned))
     }
 
     @Test
@@ -105,9 +112,9 @@ class DeadlineCountdownFormatterTest {
         val utcNow = ZonedDateTime.of(2026, 12, 20, 10, 0, 0, 0, ZoneId.of("UTC"))
         assertEquals(DeadlineCountdown.Remaining("4h remaining"), formatter.formatForOccurrence(occ, utcNow))
 
-        // Same instant expressed in IST (+05:30) is 15:30 -> local deadline 14:00 is already 1h 30m overdue
+        // Same instant expressed in IST (+05:30) is 15:30 on same day -> same-day Late (not Overdue until midnight)
         val istNow = utcNow.withZoneSameInstant(ZoneId.of("Asia/Kolkata"))
-        assertEquals(DeadlineCountdown.Overdue("Overdue by 1h 30m"), formatter.formatForOccurrence(occ, istNow))
+        assertEquals(DeadlineCountdown.Late("Late by 1h 30m"), formatter.formatForOccurrence(occ, istNow))
     }
 
     @Test

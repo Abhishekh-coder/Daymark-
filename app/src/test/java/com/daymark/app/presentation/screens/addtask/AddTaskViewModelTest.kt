@@ -216,4 +216,47 @@ class AddTaskViewModelTest {
         assertNotNull(vm.uiState.value.titleError)
         assertEquals(0L, vm.uiState.value.savedEventToken)
     }
+
+    @Test
+    fun `updating startTime preserves existing endTime and shows validation if endTime is earlier`() = runTest {
+        vm.updateTitle("Deep focus")
+        vm.updateEndTime(LocalTime.of(10, 0))
+        vm.updateStartTime(LocalTime.of(11, 30))
+
+        // Existing endTime is preserved, not overwritten or silently adjusted
+        assertEquals(LocalTime.of(11, 30), vm.uiState.value.startTime)
+        assertEquals(LocalTime.of(10, 0), vm.uiState.value.endTime)
+        assertNotNull(vm.uiState.value.timeBlockError)
+
+        // Save is blocked and redirects to SCHEDULE stage
+        vm.setStage(AddTaskStage.REMINDER)
+        vm.saveTask()
+        assertEquals(AddTaskStage.SCHEDULE, vm.uiState.value.currentStage)
+        assertEquals(0L, vm.uiState.value.savedEventToken)
+
+        // Correcting endTime clears validation and allows save
+        vm.updateEndTime(LocalTime.of(12, 30))
+        assertEquals(null, vm.uiState.value.timeBlockError)
+        vm.saveTask()
+        vm.uiState.first { it.savedEventToken == 1L }
+        val persisted = taskRepository.observeActiveOccurrences().first().single()
+        assertEquals(LocalTime.of(11, 30), persisted.startTimeLocal)
+        assertEquals(LocalTime.of(12, 30), persisted.endTimeLocal)
+    }
+
+    @Test
+    fun `all-day task without start end or dueTime saves cleanly without timeBlockError`() = runTest {
+        vm.updateTitle("All-day reading")
+        assertEquals(null, vm.uiState.value.startTime)
+        assertEquals(null, vm.uiState.value.endTime)
+        assertEquals(null, vm.uiState.value.dueTime)
+        assertEquals(null, vm.uiState.value.timeBlockError)
+
+        vm.saveTask()
+        vm.uiState.first { it.savedEventToken == 1L }
+        val saved = taskRepository.observeActiveOccurrences().first().single()
+        assertEquals(null, saved.startTimeLocal)
+        assertEquals(null, saved.endTimeLocal)
+        assertEquals(null, saved.dueTimeLocal)
+    }
 }

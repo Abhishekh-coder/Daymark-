@@ -15,9 +15,12 @@ import androidx.compose.ui.unit.sp
  */
 object ReleaseNotesFormatter {
 
-    private val headingRegex = Regex("""^#{1,6}\s+(.+)$""")
+    private val headingRegex = Regex("""^#{1,6}\s*(.+)$""")
     private val bulletRegex = Regex("""^[-*+]\s+(.+)$""")
-    private val inlineTokenRegex = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\*(?!\s)(.+?)(?<!\s)\*""")
+    private val numberedRegex = Regex("""^(\d+)\.\s+(.+)$""")
+    private val horizontalRuleRegex = Regex("""^(?:-{3,}|\*{3,}|_{3,})$""")
+    private val blockquoteRegex = Regex("""^>\s?(.*)$""")
+    private val inlineTokenRegex = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\*(?!\s)(.+?)(?<!\s)\*|_(?!\s)(.+?)(?<!\s)_""")
     private val linkRegex = Regex("""\[([^\]]+)\]\(([^)]+)\)""")
 
     fun formatAsAnnotatedString(
@@ -39,11 +42,20 @@ object ReleaseNotesFormatter {
                     return@forEach
                 }
 
+                if (horizontalRuleRegex.matches(trimmed)) {
+                    if (emittedAny && !toAnnotatedString().text.endsWith("\n\n")) {
+                        append("\n")
+                    }
+                    return@forEach
+                }
+
                 if (emittedAny) append("\n")
                 emittedAny = true
 
                 val headingMatch = headingRegex.matchEntire(trimmed)
                 val bulletMatch = bulletRegex.matchEntire(trimmed)
+                val numberedMatch = numberedRegex.matchEntire(trimmed)
+                val quoteMatch = blockquoteRegex.matchEntire(trimmed)
 
                 when {
                     headingMatch != null -> {
@@ -66,6 +78,24 @@ object ReleaseNotesFormatter {
                         appendInlineFormatted(content, monoFontFamily)
                     }
 
+                    numberedMatch != null -> {
+                        val number = numberedMatch.groupValues[1]
+                        val content = stripMarkdownLinks(numberedMatch.groupValues[2].trim())
+                        val numStart = length
+                        append("$number. ")
+                        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), numStart, length)
+                        appendInlineFormatted(content, monoFontFamily)
+                    }
+
+                    quoteMatch != null -> {
+                        val content = stripMarkdownLinks(quoteMatch.groupValues[1].trim())
+                        if (content.isNotEmpty()) {
+                            val start = length
+                            appendInlineFormatted(content, monoFontFamily)
+                            addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+                        }
+                    }
+
                     else -> {
                         val content = stripMarkdownLinks(trimmed)
                         appendInlineFormatted(content, monoFontFamily)
@@ -77,32 +107,19 @@ object ReleaseNotesFormatter {
 
     fun formatAsSummary(
         rawMarkdown: String,
-        maxLines: Int = 4,
+        maxLines: Int = 6,
         monoFontFamily: FontFamily? = null,
     ): AnnotatedString {
-        val full = formatAsAnnotatedString(rawMarkdown, monoFontFamily)
-        if (full.text.isBlank()) return full
-        val lines = full.text.lines()
-            .map { it.trimEnd() }
-            .filter { it.isNotBlank() }
-        if (lines.size <= maxLines) {
-            return formatAsAnnotatedString(
-                rawMarkdown.replace("\r\n", "\n")
-                    .lines()
-                    .filter { it.isNotBlank() }
-                    .take(maxLines)
-                    .joinToString("\n"),
-                monoFontFamily,
-            )
-        }
-        return formatAsAnnotatedString(
-            rawMarkdown.replace("\r\n", "\n")
-                .lines()
-                .filter { it.isNotBlank() }
-                .take(maxLines)
-                .joinToString("\n"),
-            monoFontFamily,
-        )
+        val cleaned = rawMarkdown.replace("\r\n", "\n").trim()
+        if (cleaned.isEmpty()) return AnnotatedString("")
+
+        val keptLines = cleaned.lines()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !horizontalRuleRegex.matches(it) }
+            .take(maxLines)
+            .joinToString("\n")
+
+        return formatAsAnnotatedString(keptLines, monoFontFamily)
     }
 
     fun formatAsPlainText(rawMarkdown: String): String =
@@ -118,12 +135,13 @@ object ReleaseNotesFormatter {
         var cursor = 0
         inlineTokenRegex.findAll(text).forEach { match ->
             if (match.range.first > cursor) {
-                append(text.substring(cursor, match.range.first))
+                append(sanitizeStrayMarkers(text.substring(cursor, match.range.first)))
             }
             val boldStars = match.groupValues[1]
             val boldUnderscores = match.groupValues[2]
             val inlineCode = match.groupValues[3]
-            val italic = match.groupValues[4]
+            val italicStar = match.groupValues[4]
+            val italicUnderscore = match.groupValues[5]
 
             val start = length
             when {
@@ -144,15 +162,26 @@ object ReleaseNotesFormatter {
                     }
                 }
 
-                italic.isNotEmpty() -> {
-                    append(italic)
+                italicStar.isNotEmpty() -> {
+                    append(italicStar)
+                    addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+                }
+
+                italicUnderscore.isNotEmpty() -> {
+                    append(italicUnderscore)
                     addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
                 }
             }
             cursor = match.range.last + 1
         }
         if (cursor < text.length) {
-            append(text.substring(cursor))
+            append(sanitizeStrayMarkers(text.substring(cursor)))
         }
     }
+
+    private fun sanitizeStrayMarkers(segment: String): String =
+        segment
+            .replace("**", "")
+            .replace("__", "")
+            .replace("`", "")
 }

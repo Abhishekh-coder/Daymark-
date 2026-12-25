@@ -34,10 +34,10 @@ object NotificationChannels {
 
         val summaryChannel = NotificationChannel(
             CHANNEL_OVERDUE_SUMMARY,
-            "Daily Overdue Summary",
+            "Daily Pending Tasks Reminder",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Daily summary of pending overdue tasks"
+            description = "Daily summary of incomplete tasks still pending for today"
             enableVibration(true)
             setSound(defaultSoundUri, audioAttributes)
         }

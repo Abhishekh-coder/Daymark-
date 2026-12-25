@@ -96,13 +96,13 @@ class BackupDeviceIntegrationTest {
                     alarmRequestCode: Int,
                     soundAndVibration: Boolean,
                     showQuickComplete: Boolean,
-                ) = true
+                ) = com.daymark.app.domain.notification.NotificationPostResult.Posted
                 override fun dismissTaskReminderNotification(occurrenceId: String, alarmRequestCode: Int) = Unit
                 override fun showDailyOverdueSummaryNotification(
                     overdueCount: Int,
                     overdueTitles: List<String>,
                     soundAndVibration: Boolean,
-                ) = true
+                ) = com.daymark.app.domain.notification.NotificationPostResult.Posted
             }
 
             fun buildRepo(db: DaymarkDatabase, ds: DataStore<Preferences>): BackupRepositoryImpl {

@@ -48,8 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,8 +84,10 @@ data class DashboardTaskCardModel(
     val priority: EisenhowerPriority,
     val dueDateTimeLabel: String,
     val isRecurringOccurrence: Boolean,
+    val isLate: Boolean = false,
     val countdownLabel: String? = null,
     val isCountdownOverdue: Boolean = false,
+    val isCountdownLate: Boolean = false,
     val completedAtSubtitle: String? = null,
     val completedLate: Boolean = false,
 )
@@ -246,8 +252,10 @@ fun TaskCard(
     onCardClick: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isLate: Boolean = false,
     countdownLabel: String? = null,
     isCountdownOverdue: Boolean = isOverdue,
+    isCountdownLate: Boolean = isLate,
 ) {
     val dueLabel = remember(task.dueDate, task.dueTime) {
         val dateStr = task.dueDate.format(CardDateFormatter)
@@ -260,8 +268,10 @@ fun TaskCard(
         dueDateTimeLabel = dueLabel,
         isRecurringOccurrence = task.isRecurringOccurrence,
         isOverdue = isOverdue,
+        isLate = isLate,
         countdownLabel = countdownLabel,
         isCountdownOverdue = isCountdownOverdue,
+        isCountdownLate = isCountdownLate,
         onToggleComplete = onToggleComplete,
         onCardClick = onCardClick,
         onMenuClick = onMenuClick,
@@ -287,8 +297,10 @@ fun DashboardTaskCard(
         dueDateTimeLabel = card.dueDateTimeLabel,
         isRecurringOccurrence = card.isRecurringOccurrence,
         isOverdue = isOverdue,
+        isLate = card.isLate,
         countdownLabel = card.countdownLabel,
         isCountdownOverdue = card.isCountdownOverdue,
+        isCountdownLate = card.isCountdownLate,
         onToggleComplete = toggleAction,
         onCardClick = cardAction,
         onMenuClick = menuAction,
@@ -303,27 +315,30 @@ private fun TaskCardContent(
     dueDateTimeLabel: String,
     isRecurringOccurrence: Boolean,
     isOverdue: Boolean,
+    isLate: Boolean = false,
     countdownLabel: String?,
     isCountdownOverdue: Boolean,
+    isCountdownLate: Boolean = false,
     onToggleComplete: () -> Unit,
     onCardClick: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = if (isOverdue) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
+    val semantic = LocalDaymarkColors.current
+    val borderColor = when {
+        isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+        isLate -> semantic.warning.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant
     }
-    val dateColor = if (isOverdue) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val dateColor = when {
+        isOverdue -> MaterialTheme.colorScheme.error
+        isLate -> semantic.warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val ringColor = if (isOverdue) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.outline
+    val ringColor = when {
+        isOverdue -> MaterialTheme.colorScheme.error
+        isLate -> semantic.warning
+        else -> MaterialTheme.colorScheme.outline
     }
 
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -332,9 +347,10 @@ private fun TaskCardContent(
 
     val stripeColor = when {
         isOverdue -> MaterialTheme.colorScheme.error
+        isLate -> semantic.warning
         priority == EisenhowerPriority.IMPORTANT_URGENT -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
         priority == EisenhowerPriority.IMPORTANT_NOT_URGENT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
-        priority == EisenhowerPriority.NOT_IMPORTANT_URGENT -> LocalDaymarkColors.current.warning.copy(alpha = 0.7f)
+        priority == EisenhowerPriority.NOT_IMPORTANT_URGENT -> semantic.warning.copy(alpha = 0.7f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 
@@ -375,8 +391,7 @@ private fun TaskCardContent(
         )
         Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(24.dp)
+                .size(DaymarkSizes.TouchTargetMin)
                 .daymarkPressFeedback(
                     interactionSource = completeInteractionSource,
                     pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
@@ -387,14 +402,24 @@ private fun TaskCardContent(
                     shape = CircleShape,
                     hoverColor = ringColor.copy(alpha = 0.12f),
                 )
-                .border(2.dp, ringColor, CircleShape)
-                .semantics { contentDescription = "Mark $title complete" }
+                .semantics {
+                    contentDescription = "Mark $title complete"
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState.Off
+                }
                 .clickable(
                     interactionSource = completeInteractionSource,
                     indication = androidx.compose.foundation.LocalIndication.current,
                     onClick = onToggleComplete,
                 ),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .border(2.dp, ringColor, CircleShape),
+            )
+        }
 
         Column(
             modifier = Modifier.weight(1f),
@@ -462,6 +487,7 @@ private fun TaskCardContent(
                     DeadlineCountdownBadge(
                         label = countdownLabel,
                         isOverdue = isCountdownOverdue,
+                        isLate = isCountdownLate,
                     )
                 }
             }
@@ -474,16 +500,18 @@ fun DeadlineCountdownBadge(
     label: String,
     isOverdue: Boolean,
     modifier: Modifier = Modifier,
+    isLate: Boolean = false,
 ) {
-    val containerColor = if (isOverdue) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+    val semantic = LocalDaymarkColors.current
+    val containerColor = when {
+        isOverdue -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+        isLate -> semantic.warningContainer.copy(alpha = 0.7f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val contentColor = if (isOverdue) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val contentColor = when {
+        isOverdue -> MaterialTheme.colorScheme.error
+        isLate -> semantic.warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         shape = CircleShape,
@@ -578,6 +606,7 @@ private fun CompletedTaskCardContent(
         }
     }
     val undoInteractionSource = remember { MutableInteractionSource() }
+    val checkUndoInteractionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = modifier
@@ -592,23 +621,48 @@ private fun CompletedTaskCardContent(
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(24.dp)
-                .graphicsLayer {
-                    val s = checkScale.value
-                    scaleX = s
-                    scaleY = s
-                }
+                .size(DaymarkSizes.TouchTargetMin)
+                .daymarkPressFeedback(
+                    interactionSource = checkUndoInteractionSource,
+                    pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                )
                 .clip(CircleShape)
-                .background(semantic.success),
+                .daymarkPointerHoverOverlay(
+                    interactionSource = checkUndoInteractionSource,
+                    shape = CircleShape,
+                    hoverColor = semantic.success.copy(alpha = 0.12f),
+                )
+                .semantics {
+                    contentDescription = "Restore $title to incomplete"
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState.On
+                }
+                .clickable(
+                    interactionSource = checkUndoInteractionSource,
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    onClick = onUndo,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = null,
-                tint = semantic.onSuccess,
-                modifier = Modifier.size(15.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        val s = checkScale.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .clip(CircleShape)
+                    .background(semantic.success),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = semantic.onSuccess,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
 
         Column(

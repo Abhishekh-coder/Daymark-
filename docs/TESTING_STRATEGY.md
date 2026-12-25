@@ -123,3 +123,13 @@ No phase may be marked complete until:
   - *After Compose optimization (`[status=speed-profile]`):* `2.82%`, `2.18%`, `1.67%` janky frames (`P50 = 15–16 ms`, `P90 = 18–32 ms`, `P99 = 25–36 ms`, `Slow UI thread = 5–7`) (**PASS**).
 - **Physical Functional & Full Regression Verification:** Airplane Mode Complete/Undo + vendor SAF 120-task export (`2,250.95 ms`) & inspect/restore (`2,246.03 ms` / `245.41 ms`), Doze `force-idle` + `JobScheduler` run, `118/118` JVM unit tests (`27` suites), and `25/25` `connectedDebugAndroidTest` on `LAVA LEX402` passed (`0` failures, `0` skipped; includes `DaymarkPhase1UiTest` 120-item scroll/complete/Undo/live-update test and `TimezoneChangeDeviceTest`, which had 1 transient NITZ timeout on an earlier run before passing isolated, paired, and full-suite runs).
 - **Lint & Build Verification:** `lintDebug` (`0` errors), `lintRelease` (`0` errors, `49` warnings), `assembleRelease` & `bundleRelease` exit `0`.
+
+---
+
+## 5. v2.5.1 Verification Log (Current Baseline)
+
+- **JVM & Robolectric Regression Suite (`.\gradlew.bat testDebugUnitTest`):** **220/220 passed** across **44 suites** (`0` failures, `0` skipped), including `UpdateDialogs` / `ReleaseNotesFormatterTest`, `Phase2CheckboxRestorationTest`, `EditTaskViewModelTest`, `Phase3LifecycleSemanticsTest`, and `Phase5NotificationReliabilityTest` (`19` tests covering `NotificationPostResult`, scheduled `AlarmManager` `1m/5m/15m` retry alarms, bounded `256`-entry guard, `REMINDER_RETRY_METADATA` cleanup, `OverdueSummaryReceiver`, and `ReminderReceiver` action/ID validation).
+- **Build & Instrumentation Compilation:** `assembleDebug` and `compileDebugAndroidTestKotlin` passed (including `UpdateDialogsUiTest`, `Phase2TaskInteractionUiTest`, `Phase4TimePickerFlowUiTest`, `NotificationSettingsUiTest`, and `PermissionsAccessUiTest`).
+- **R8 Release Build (`assembleRelease`):** Passed (`minifyReleaseWithR8`, `shrinkReleaseRes`, `lintVitalRelease` exit `0`). Verified `app-release.apk`: `com.daymark.app`, `versionCode = 250`, `versionName = 2.5.0`, non-debuggable, signed with release certificate SHA-256 `3607b7d6dbbad5d4b5616e8d53c426272396065d8780001113ae2c1ed489d807`; Room schema V2 (`2.json`) unchanged.
+- **Lint Status:** `lintDebug` has `0` new errors and `1` pre-existing untouched error in `ProfileAvatar.kt:45` (`ProduceStateDoesNotAssignValue`).
+- **Physical-Device / Hardware Status:** `adb devices -l` reported no connected device or emulator. On-device `androidTest` execution, `AlarmManager` Doze/OEM timing on OnePlus Nord 4, and live `NotificationManager.activeNotifications` behavior remain **NOT VERIFIED**.

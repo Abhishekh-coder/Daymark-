@@ -128,4 +128,14 @@
   - 120-task sustained scrolling dropped from `28.70% / 33.25% / 27.17%` (`Slow UI thread = 98 / 125 / 96`) to **`1.90% / 2.07% / 1.88%`** (`[status=verify]`, `Slow UI thread = 9 / 7 / 8`) and **`2.82% / 2.18% / 1.67%`** (`[status=speed-profile]`, `Slow UI thread = 6 / 5 / 7`, **PASS `< 5%` target**).
   - Clean DB cold start median `1,095 ms` / max `1,157 ms`; 120-task cold start median `702 ms` / max `1,100 ms` (`[status=speed-profile]`).
   - `118/118` JVM unit tests (`27` suites), `25/25` `LAVA LEX402` instrumentation tests, `0` lint errors, `assembleRelease` & `bundleRelease` exit `0`.
-- **Status:** **Implemented — Pending Final Approval** (Play Console Data Safety / Privacy Policy / `SCHEDULE_EXACT_ALARM` store declarations remain publisher-side pre-submission tasks).
+- **Status:** **Approved & Completed** (Play Console Data Safety / Privacy Policy / `SCHEDULE_EXACT_ALARM` store declarations remain publisher-side pre-submission tasks).
+
+---
+
+## v2.5.1 Stabilization & Notification Reliability (Phases 1–6)
+- **Phase 1 — Update Dialog Redesign:** Markdown release-notes formatting (`ReleaseNotesFormatter`), balanced `UpdateDialogs` actions. **Approved & Completed.**
+- **Phase 2 — Task Editing & Interaction UX:** `EditTaskScreen` / `TaskActionsModalHost` improvements, checkbox `Complete ↔ Restore` interaction, and test isolation fixes. **Approved & Completed.**
+- **Phase 3 — Task Lifecycle Semantics:** Separated same-day `Late` (past `endTimeLocal` on `dueDateLocal == today`) from next-day `Overdue`, `detectPrematureSameDayMissed` healing with `MARKED_MISSED` evidence and disqualifying-event guards, and Daily Pending Tasks Reminder. **Approved & Completed.**
+- **Phase 4 — Start/End Time Picker UX:** Continuous Start → End time picker chaining without overwriting existing End Time. **Approved & Completed.**
+- **Phase 5 — Notification Reliability & Permission Hub:** `NotificationPostResult`, `PermissionsAccessScreen` (`ON_RESUME` refresh, OnePlus/OxygenOS guidance, intent fallbacks), `Send Test Notification`, scheduled `AlarmManager` `POST_FAILED` retry alarms (`1m / 5m / 15m`, max 3 retries; `setAndAllowWhileIdle` fallback subject to Doze/OEM deferral), DataStore `REMINDER_RETRY_METADATA` cleanup, bounded `inFlightGuardKeys` / `recentPostedGuardKeys` (`256`), `setOnlyAlertOnce(true)`, and strict `ReminderReceiver` action/ID validation. **Approved & Completed.**
+- **Phase 6 — Final Verification & Documentation Sync:** `220/220` JVM tests (`44` suites, `0` failed, `0` skipped), `assembleDebug`, `compileDebugAndroidTestKotlin`, and signed R8-minified `assembleRelease` (`versionCode = 250`, `versionName = 2.5.0`, certificate SHA-256 `3607b7d6dbbad5d4b5616e8d53c426272396065d8780001113ae2c1ed489d807`, Room V2 preserved). Physical-device verification remains **NOT VERIFIED** (no device attached). **Implemented — Pending Final Approval & Version Bump Authorization.**

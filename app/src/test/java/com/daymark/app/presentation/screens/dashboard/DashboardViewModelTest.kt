@@ -265,7 +265,7 @@ class DashboardViewModelTest {
         val initial = vm.uiState.first { it.todayTaskCards.size == 1 && it.overdueTaskCards.size == 1 }
         assertEquals("2h 35m remaining", initial.todayTaskCards.first().countdownLabel)
         org.junit.Assert.assertFalse(initial.todayTaskCards.first().isCountdownOverdue)
-        assertEquals("Overdue by 1d 3h", initial.overdueTaskCards.first().countdownLabel)
+        assertEquals("Overdue by 12h", initial.overdueTaskCards.first().countdownLabel)
         assertTrue(initial.overdueTaskCards.first().isCountdownOverdue)
 
         // Advance clock by 5 minutes and emit minute tick (no DB write required)

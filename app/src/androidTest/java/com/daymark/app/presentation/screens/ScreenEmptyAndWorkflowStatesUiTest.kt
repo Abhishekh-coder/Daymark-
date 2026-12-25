@@ -149,13 +149,13 @@ class ScreenEmptyAndWorkflowStatesUiTest {
                 alarmRequestCode: Int,
                 soundAndVibration: Boolean,
                 showQuickComplete: Boolean,
-            ) = true
+            ) = com.daymark.app.domain.notification.NotificationPostResult.Posted
             override fun dismissTaskReminderNotification(occurrenceId: String, alarmRequestCode: Int) = Unit
             override fun showDailyOverdueSummaryNotification(
                 overdueCount: Int,
                 overdueTitles: List<String>,
                 soundAndVibration: Boolean,
-            ) = true
+            ) = com.daymark.app.domain.notification.NotificationPostResult.Posted
         }
         val trackingEngine = TrackingEngine(classificationEngine, timeProvider)
         val recurrenceEngine = RecurrenceEngine(timeProvider)

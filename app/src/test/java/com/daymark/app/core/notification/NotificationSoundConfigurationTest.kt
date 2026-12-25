@@ -72,7 +72,7 @@ class NotificationSoundConfigurationTest {
                 alarmRequestCode = 404,
                 soundAndVibration = true,
                 showQuickComplete = true,
-            ),
+            ).isPosted,
         )
         val audibleNotif = shadowManager.getNotification(404)
         assertNotNull(audibleNotif)
@@ -93,7 +93,7 @@ class NotificationSoundConfigurationTest {
                 alarmRequestCode = 405,
                 soundAndVibration = false,
                 showQuickComplete = false,
-            ),
+            ).isPosted,
         )
         val silentNotif = shadowManager.getNotification(405)
         assertNotNull(silentNotif)

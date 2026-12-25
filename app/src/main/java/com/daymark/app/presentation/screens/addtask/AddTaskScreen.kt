@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -733,7 +734,7 @@ private fun StageScheduleRecurrencePage(
     onLastDayOfMonthToggle: (Boolean) -> Unit,
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
-    var activeTimePicker by remember { mutableStateOf<ActiveTimePickerTarget?>(null) }
+    var activeTimePicker by rememberSaveable { mutableStateOf<ActiveTimePickerTarget?>(null) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val dismissKeyboard: () -> Unit = {
@@ -832,6 +833,14 @@ private fun StageScheduleRecurrencePage(
                 )
             }
 
+            state.timeBlockError?.let { errorMsg ->
+                Text(
+                    text = errorMsg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -861,37 +870,56 @@ private fun StageScheduleRecurrencePage(
     }
 
     activeTimePicker?.let { target ->
-        val (title, initial, onConfirm, onClear) = when (target) {
-            ActiveTimePickerTarget.DUE_TIME -> Quadruple(
-                "Select Due Time",
-                state.dueTime ?: LocalTime.of(17, 0),
-                onSelectDueTime,
-                { onSelectDueTime(null) },
-            )
-            ActiveTimePickerTarget.START_TIME -> Quadruple(
-                "Select Start Time (Block)",
-                state.startTime ?: LocalTime.of(9, 0),
-                onSelectStartTime,
-                { onSelectStartTime(null) },
-            )
-            ActiveTimePickerTarget.END_TIME -> Quadruple(
-                "Select End Time (Block)",
-                state.endTime ?: LocalTime.of(10, 0),
-                onSelectEndTime,
-                { onSelectEndTime(null) },
-            )
+        androidx.compose.runtime.key(target) {
+            when (target) {
+                ActiveTimePickerTarget.DUE_TIME -> DaymarkTimePickerDialog(
+                    title = "Select Due Time",
+                    initialTime = state.dueTime ?: LocalTime.of(17, 0),
+                    onTimeSelected = { picked ->
+                        if (activeTimePicker == ActiveTimePickerTarget.DUE_TIME) {
+                            onSelectDueTime(picked)
+                            activeTimePicker = null
+                        }
+                    },
+                    onClear = { onSelectDueTime(null) },
+                    onDismiss = { activeTimePicker = null },
+                )
+                ActiveTimePickerTarget.START_TIME -> DaymarkTimePickerDialog(
+                    title = "Select Start Time (Block)",
+                    initialTime = state.startTime ?: LocalTime.of(9, 0),
+                    onTimeSelected = { picked ->
+                        if (activeTimePicker == ActiveTimePickerTarget.START_TIME) {
+                            val shouldOpenEnd = state.endTime == null
+                            onSelectStartTime(picked)
+                            activeTimePicker = if (shouldOpenEnd) ActiveTimePickerTarget.END_TIME else null
+                        }
+                    },
+                    onClear = { onSelectStartTime(null) },
+                    onDismiss = { activeTimePicker = null },
+                )
+                ActiveTimePickerTarget.END_TIME -> {
+                    val suggestedEnd = state.endTime
+                        ?: state.startTime?.let { start ->
+                            if (start.hour < 23) start.plusHours(1) else LocalTime.of(23, 59)
+                        }
+                        ?: LocalTime.of(10, 0)
+                    DaymarkTimePickerDialog(
+                        title = "Select End Time (Block)",
+                        initialTime = suggestedEnd,
+                        onTimeSelected = { picked ->
+                            if (activeTimePicker == ActiveTimePickerTarget.END_TIME) {
+                                onSelectEndTime(picked)
+                                activeTimePicker = null
+                            }
+                        },
+                        onClear = { onSelectEndTime(null) },
+                        onDismiss = { activeTimePicker = null },
+                    )
+                }
+            }
         }
-        DaymarkTimePickerDialog(
-            title = title,
-            initialTime = initial,
-            onTimeSelected = { picked -> onConfirm(picked) },
-            onClear = onClear,
-            onDismiss = { activeTimePicker = null },
-        )
     }
 }
-
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun PickerFieldButton(

@@ -1,6 +1,7 @@
 package com.daymark.app.presentation
 
 import android.content.Context
+import android.os.Looper
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -61,6 +62,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
@@ -91,28 +93,35 @@ class FileBackedPersistenceAndViewModelTest {
 
     @After
     fun tearDown() {
+        shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
     @Test
     fun `file-backed Room and DataStore persist across close reopen and ViewModel recreation`() = runBlocking {
-        withTimeout(15_000) {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val dbFile = File(tempFolder.root, "daymark_persist.db")
-            val prefsFile = File(tempFolder.root, "daymark_prefs.preferences_pb")
-            val testAppDispatchers = com.daymark.app.core.common.AppDispatchers(
-                io = mainDispatcher,
-                default = mainDispatcher,
-                main = mainDispatcher,
-            )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = File(tempFolder.root, "daymark_persist.db")
+        val prefsFile = File(tempFolder.root, "daymark_prefs.preferences_pb")
+        val testAppDispatchers = com.daymark.app.core.common.AppDispatchers(
+            io = mainDispatcher,
+            default = mainDispatcher,
+            main = mainDispatcher,
+        )
 
-            // Session 1: Create tasks, edit profile/theme via ViewModels
-            val executor1 = Executors.newFixedThreadPool(2)
-            val db1 = openFileDb(context, dbFile, executor1)
-            val scope1 = CoroutineScope(SupervisorJob() + mainDispatcher)
-            val store1 = ViewModelStore()
-            val todayTaskId: String = try {
-                val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
+        val executor1 = Executors.newFixedThreadPool(2)
+        val db1 = openFileDb(context, dbFile, executor1)
+        val scope1 = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val store1 = ViewModelStore()
+
+        val executor2 = Executors.newFixedThreadPool(2)
+        var db2: DaymarkDatabase? = null
+        val scope2 = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val store2 = ViewModelStore()
+
+        try {
+            withTimeout(15_000) {
+                val todayTaskId: String = try {
+                    val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
                 val stack1 = createStack(db1, ds1)
 
                 val addVm = vmIn(store1, "add") {
@@ -187,21 +196,21 @@ class FileBackedPersistenceAndViewModelTest {
                 state1.todayTasks.first().id
             } finally {
                 // Guarantee Session 1 coroutines, DataStore, Room DB, and executor threads are released
-                store1.clear()
-                scope1.coroutineContext.job.cancelAndJoin()
-                db1.close()
-                executor1.shutdown()
-                executor1.awaitTermination(5, TimeUnit.SECONDS)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    store1.clear()
+                    shadowOf(Looper.getMainLooper()).idle()
+                    scope1.coroutineContext.job.cancelAndJoin()
+                    db1.close()
+                    executor1.shutdown()
+                    executor1.awaitTermination(5, TimeUnit.SECONDS)
+                }
             }
 
             // Session 2: Reopen brand-new file-backed DB and DataStore + fresh ViewModels
-            val executor2 = Executors.newFixedThreadPool(2)
-            val db2 = openFileDb(context, dbFile, executor2)
-            val scope2 = CoroutineScope(SupervisorJob() + mainDispatcher)
-            val store2 = ViewModelStore()
-            try {
-                val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
-                val stack2 = createStack(db2, ds2)
+            val openedDb2 = openFileDb(context, dbFile, executor2)
+            db2 = openedDb2
+            val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
+            val stack2 = createStack(openedDb2, ds2)
 
                 val dashVm2 = vmIn(store2, "dash") {
                     DashboardViewModel(
@@ -293,11 +302,19 @@ class FileBackedPersistenceAndViewModelTest {
                 upcomingVm.undoCompletion(upcomingId)
                 val afterUpcomingUndo = upcomingVm.uiState.first { it.groups.isNotEmpty() }
                 assertEquals(1, afterUpcomingUndo.groups.size)
-            } finally {
+            }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                store1.clear()
                 store2.clear()
+                shadowOf(Looper.getMainLooper()).idle()
+                scope1.coroutineContext.job.cancelAndJoin()
                 scope2.coroutineContext.job.cancelAndJoin()
-                db2.close()
+                if (db1.isOpen) db1.close()
+                db2?.let { if (it.isOpen) it.close() }
+                executor1.shutdown()
                 executor2.shutdown()
+                executor1.awaitTermination(5, TimeUnit.SECONDS)
                 executor2.awaitTermination(5, TimeUnit.SECONDS)
             }
         }
@@ -327,8 +344,10 @@ class FileBackedPersistenceAndViewModelTest {
                 object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         // Robolectric's legacy sqlite4java defaults busy_timeout to 0ms (unlike
-                        // Android's SQLite framework which sets a non-zero busy timeout).
+                        // Android's SQLite framework which sets a non-zero busy timeout) and
+                        // defaults TRUNCATE synchronous mode to FULL, causing ~10-15s of NTFS fsync stalls.
                         db.query("PRAGMA busy_timeout = 10000;").close()
+                        db.query("PRAGMA synchronous = NORMAL;").close()
                     }
                 },
             )

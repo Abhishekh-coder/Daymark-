@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
@@ -103,6 +105,12 @@ class DashboardViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val snackbarState = MutableStateFlow(DashboardSnackbarState())
+    private val inFlightCompletions = mutableSetOf<String>()
+    private val inFlightUndos = mutableSetOf<String>()
+    private val taskMutationMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private fun mutexFor(taskId: String): Mutex =
+        taskMutationMutexes.getOrPut(taskId) { Mutex() }
 
     private val headerDateFormatter = HEADER_DATE_FORMATTER
     private val completedTimeFormatter = TIME_FORMATTER
@@ -186,26 +194,40 @@ class DashboardViewModel @Inject constructor(
         profilePhotoStorage.decodeAvatarBitmap(uriString) as? Bitmap
 
     fun completeTask(taskId: String) {
+        if (!inFlightCompletions.add(taskId)) return
         viewModelScope.launch {
-            val task = taskRepository.getOccurrenceById(taskId)
-            val changed = completeTaskUseCase(taskId)
-            if (changed && task != null) {
-                hapticController.perform(HapticSignal.TASK_COMPLETED)
-                snackbarState.value = DashboardSnackbarState(
-                    lastCompletedTaskId = taskId,
-                    lastCompletedTaskTitle = task.title,
-                )
+            try {
+                mutexFor(taskId).withLock {
+                    val task = taskRepository.getOccurrenceById(taskId)
+                    val changed = completeTaskUseCase(taskId)
+                    if (changed && task != null) {
+                        hapticController.perform(HapticSignal.TASK_COMPLETED)
+                        snackbarState.value = DashboardSnackbarState(
+                            lastCompletedTaskId = taskId,
+                            lastCompletedTaskTitle = task.title,
+                        )
+                    }
+                }
+            } finally {
+                inFlightCompletions.remove(taskId)
             }
         }
     }
 
     fun undoCompletion(taskId: String) {
+        if (!inFlightUndos.add(taskId)) return
         viewModelScope.launch {
-            val undone = undoCompletionUseCase(taskId)
-            if (undone) {
-                hapticController.perform(HapticSignal.ACTION_UNDONE)
+            try {
+                mutexFor(taskId).withLock {
+                    val undone = undoCompletionUseCase(taskId)
+                    if (undone) {
+                        hapticController.perform(HapticSignal.ACTION_UNDONE)
+                    }
+                    snackbarState.value = DashboardSnackbarState()
+                }
+            } finally {
+                inFlightUndos.remove(taskId)
             }
-            snackbarState.value = DashboardSnackbarState()
         }
     }
 
@@ -288,8 +310,10 @@ class DashboardViewModel @Inject constructor(
             priority = priority,
             dueDateTimeLabel = dueLabel,
             isRecurringOccurrence = isRecurringOccurrence,
+            isLate = countdown is DeadlineCountdown.Late,
             countdownLabel = countdown?.label,
             isCountdownOverdue = countdown is DeadlineCountdown.Overdue,
+            isCountdownLate = countdown is DeadlineCountdown.Late,
             completedAtSubtitle = completedSubtitle,
             completedLate = completedLate,
         )

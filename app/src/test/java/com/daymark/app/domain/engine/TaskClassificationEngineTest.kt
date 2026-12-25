@@ -23,23 +23,42 @@ class TaskClassificationEngineTest {
     private val engine = TaskClassificationEngine(timeProvider)
 
     @Test
-    fun `timed task classifies before at and after deadline using now greater-than-or-equal`() {
+    fun `timed task becomes Late after endTime or dueTime on same day and Overdue only at midnight`() {
         val dueDate = LocalDate.of(2026, 12, 10)
-        val dueTime = LocalTime.of(15, 0)
-        val task = occurrence("timed", dueDate = dueDate, dueTime = dueTime)
+        val blockTask = occurrence(
+            "block",
+            dueDate = dueDate,
+            startTime = LocalTime.of(6, 0),
+            endTime = LocalTime.of(7, 0),
+        )
 
-        val before = ZonedDateTime.of(dueDate, LocalTime.of(14, 59, 59), utc)
-        val atExact = ZonedDateTime.of(dueDate, LocalTime.of(15, 0, 0), utc)
-        val after = ZonedDateTime.of(dueDate, LocalTime.of(15, 0, 1), utc)
+        val beforeBlockEnd = ZonedDateTime.of(dueDate, LocalTime.of(6, 59, 59), utc)
+        val atBlockEnd = ZonedDateTime.of(dueDate, LocalTime.of(7, 0, 0), utc)
+        val lateEvening = ZonedDateTime.of(dueDate, LocalTime.of(22, 0, 0), utc)
+        val atMidnightNextDay = ZonedDateTime.of(dueDate.plusDays(1), LocalTime.MIDNIGHT, utc)
 
-        assertFalse(engine.isExpired(task, before))
-        assertEquals(TaskSection.TODAY, engine.classifyOccurrence(task, before))
+        assertFalse(engine.isLate(blockTask, beforeBlockEnd))
+        assertFalse(engine.isOverdueSchedule(dueDate, beforeBlockEnd))
+        assertEquals(TaskSection.TODAY, engine.classifyOccurrence(blockTask, beforeBlockEnd))
 
-        assertTrue(engine.isExpired(task, atExact))
-        assertEquals(TaskSection.OVERDUE, engine.classifyOccurrence(task, atExact))
+        assertTrue(engine.isLate(blockTask, atBlockEnd))
+        assertFalse(engine.isOverdueSchedule(dueDate, atBlockEnd))
+        assertEquals(TaskSection.TODAY, engine.classifyOccurrence(blockTask, atBlockEnd))
 
-        assertTrue(engine.isExpired(task, after))
-        assertEquals(TaskSection.OVERDUE, engine.classifyOccurrence(task, after))
+        assertTrue(engine.isLate(blockTask, lateEvening))
+        assertFalse(engine.isOverdueSchedule(dueDate, lateEvening))
+        assertEquals(TaskSection.TODAY, engine.classifyOccurrence(blockTask, lateEvening))
+
+        assertFalse(engine.isLate(blockTask, atMidnightNextDay))
+        assertTrue(engine.isOverdueSchedule(dueDate, atMidnightNextDay))
+        assertEquals(TaskSection.OVERDUE, engine.classifyOccurrence(blockTask, atMidnightNextDay))
+
+        // Task with dueTime but no endTime: Late after dueTime on same day, Overdue at midnight
+        val dueTimeOnly = occurrence("duetime", dueDate = dueDate, dueTime = LocalTime.of(15, 0))
+        val afterDueTime = ZonedDateTime.of(dueDate, LocalTime.of(15, 0, 1), utc)
+        assertTrue(engine.isLate(dueTimeOnly, afterDueTime))
+        assertEquals(TaskSection.TODAY, engine.classifyOccurrence(dueTimeOnly, afterDueTime))
+        assertEquals(TaskSection.OVERDUE, engine.classifyOccurrence(dueTimeOnly, atMidnightNextDay))
     }
 
     @Test
@@ -207,11 +226,11 @@ class TaskClassificationEngineTest {
         assertEquals(1, fullToday.overdueCount)
         assertEquals(100, fullToday.todayCompletionPercent)
 
-        // Mixed day: 1 pending today + 1 due-today overdue + 1 completed today = 3 scheduled, 33%
+        // Mixed day: 1 pending today + 1 same-day Late (still pending today!) + 1 completed today = 3 scheduled, 33%
         val mixed = engine.classifyAll(
             listOf(
                 occurrence("ov-prev", dueDate = today.minusDays(1), dueTime = LocalTime.of(10, 0)),
-                occurrence("ov-today", dueDate = today, dueTime = LocalTime.of(11, 0)), // expired today!
+                occurrence("late-today", dueDate = today, dueTime = LocalTime.of(11, 0)), // same-day Late -> TODAY
                 occurrence("t-pend", dueDate = today, dueTime = LocalTime.of(18, 0)),
                 occurrence("t-done", dueDate = today, dueTime = LocalTime.of(9, 0), status = OccurrenceStatus.COMPLETED_ON_TIME, completedAtEpochMs = doneTodayMs),
             ),
@@ -219,14 +238,16 @@ class TaskClassificationEngineTest {
         )
         assertEquals(3, mixed.scheduledTodayCount)
         assertEquals(1, mixed.completedTodayCount)
-        assertEquals(1, mixed.pendingTodayCount)
-        assertEquals(2, mixed.overdueCount)
+        assertEquals(2, mixed.pendingTodayCount)
+        assertEquals(1, mixed.overdueCount)
         assertEquals(33, mixed.todayCompletionPercent)
     }
 
     private fun occurrence(
         id: String,
         dueDate: LocalDate,
+        startTime: LocalTime? = null,
+        endTime: LocalTime? = null,
         dueTime: LocalTime? = null,
         status: OccurrenceStatus = OccurrenceStatus.PENDING,
         isArchived: Boolean = false,
@@ -239,6 +260,8 @@ class TaskClassificationEngineTest {
         title = "Task $id",
         priority = EisenhowerPriority.IMPORTANT_URGENT,
         dueDateLocal = dueDate,
+        startTimeLocal = startTime,
+        endTimeLocal = endTime,
         dueTimeLocal = dueTime,
         status = status,
         isArchived = isArchived,

@@ -187,21 +187,21 @@ class StrictTrackingAndSnapshotIntegrationTest {
             ),
         ) as CreateTaskResult.Success
 
-        // Cross 10:00 -> task 1 becomes MISSED cleanly, repeated reconcile adds 0 duplicates
-        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 10, 11, 0, 0, 0, ZoneId.of("UTC"))
-        assertEquals(1, reconcileStrictTracking())
+        // Cross midnight to Dec 11 -> task 1 becomes MISSED cleanly, repeated reconcile adds 0 duplicates
+        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 11, 0, 5, 0, 0, ZoneId.of("UTC"))
+        assertEquals(2, reconcileStrictTracking())
         assertEquals(0, reconcileStrictTracking())
         assertEquals(OccurrenceStatus.MISSED, taskRepository.getOccurrenceById(res1.occurrenceId)?.status)
 
         val snapAfterMiss = analyticsRepository.getSnapshot(dec10)!!
         assertEquals(2, snapAfterMiss.scheduledCount)
-        assertEquals(1, snapAfterMiss.missedCount)
-        assertEquals(1, snapAfterMiss.pendingEndOfDayCount)
+        assertEquals(2, snapAfterMiss.missedCount)
+        assertEquals(0, snapAfterMiss.pendingEndOfDayCount)
 
-        // Reschedule missed task 1 to Dec 11 10:00 and complete it ON TIME at Dec 11 09:00
-        assertTrue(rescheduleTask(res1.occurrenceId, LocalDate.of(2026, 12, 11), LocalTime.of(10, 0)))
-        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 11, 9, 0, 0, 0, ZoneId.of("UTC"))
-        reconcileStrictTracking() // task 2 (Dec 10 18:00) becomes MISSED at Dec 11 without being deleted!
+        // Reschedule missed task 1 to Dec 12 10:00 and complete it ON TIME at Dec 12 09:00
+        assertTrue(rescheduleTask(res1.occurrenceId, LocalDate.of(2026, 12, 12), LocalTime.of(10, 0)))
+        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 12, 9, 0, 0, 0, ZoneId.of("UTC"))
+        reconcileStrictTracking()
         assertTrue(completeTask(res1.occurrenceId))
 
         val eventsTask1 = analyticsRepository.getEventsForOccurrence(res1.occurrenceId)
@@ -209,12 +209,12 @@ class StrictTrackingAndSnapshotIntegrationTest {
         assertTrue(eventsTask1.any { it.eventType == TaskEventType.RESCHEDULED })
         assertTrue(eventsTask1.any { it.eventType == TaskEventType.COMPLETED_ON_TIME })
 
-        // Undo completion -> restores PENDING (for Dec 11 10:00) and reverses Dec 11 completed snapshot
+        // Undo completion -> restores PENDING (for Dec 12 10:00) and reverses Dec 12 completed snapshot
         assertTrue(undoCompletion(res1.occurrenceId))
-        val dec11SnapAfterUndo = analyticsRepository.getSnapshot(LocalDate.of(2026, 12, 11))!!
-        assertEquals(1, dec11SnapAfterUndo.scheduledCount)
-        assertEquals(0, dec11SnapAfterUndo.completedOnTimeCount)
-        assertEquals(0, dec11SnapAfterUndo.completedLateCount)
+        val dec12SnapAfterUndo = analyticsRepository.getSnapshot(LocalDate.of(2026, 12, 12))!!
+        assertEquals(1, dec12SnapAfterUndo.scheduledCount)
+        assertEquals(0, dec12SnapAfterUndo.completedOnTimeCount)
+        assertEquals(0, dec12SnapAfterUndo.completedLateCount)
 
         // Task 2 on Dec 10 remained preserved (status MISSED)
         assertEquals(OccurrenceStatus.MISSED, taskRepository.getOccurrenceById(res2.occurrenceId)?.status)
@@ -248,9 +248,9 @@ class StrictTrackingAndSnapshotIntegrationTest {
         assertTrue(completeTask(recurring.occurrenceId))
         assertTrue(archiveTask(recurring.occurrenceId))
 
-        // Complete oneTime LATE after 12:00 and test Undo Late restores MISSED
+        // Same-day Late after 12:00 stays PENDING (not MISSED) until midnight, and completes as COMPLETED_LATE
         timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 10, 14, 0, 0, 0, ZoneId.of("UTC"))
-        assertEquals(1, reconcileStrictTracking())
+        assertEquals(0, reconcileStrictTracking())
         assertTrue(completeTask(oneTime.occurrenceId))
         assertEquals(OccurrenceStatus.COMPLETED_LATE, taskRepository.getOccurrenceById(oneTime.occurrenceId)?.status)
 
@@ -319,13 +319,19 @@ class StrictTrackingAndSnapshotIntegrationTest {
         assertEquals(1, dashState.completedTodayCount)
         assertEquals(100, dashState.completionPercent)
 
-        // Undo late completion -> reverts status to MISSED cleanly in DB & Strict Tracking
+        // Undo same-day late completion -> restores PENDING (Late in Today), then crossing midnight marks MISSED
         assertTrue(undoCompletion(oneTime.occurrenceId))
-        assertEquals(OccurrenceStatus.MISSED, taskRepository.getOccurrenceById(oneTime.occurrenceId)?.status)
-        val strictAfterUndo = trackingVm.uiState.first { it.currentlyMissedCount == 1 }
+        assertEquals(OccurrenceStatus.PENDING, taskRepository.getOccurrenceById(oneTime.occurrenceId)?.status)
+        val strictAfterUndo = trackingVm.uiState.first { it.completedLateCount == 0 && it.currentlyMissedCount == 0 }
         assertEquals(1, strictAfterUndo.onTimeCount)
         assertEquals(0, strictAfterUndo.completedLateCount)
-        assertEquals(1, strictAfterUndo.currentlyMissedCount)
+        assertEquals(0, strictAfterUndo.currentlyMissedCount)
+
+        timeProvider.currentZoned = ZonedDateTime.of(2026, 12, 11, 0, 5, 0, 0, ZoneId.of("UTC"))
+        assertEquals(1, reconcileStrictTracking())
+        assertEquals(OccurrenceStatus.MISSED, taskRepository.getOccurrenceById(oneTime.occurrenceId)?.status)
+        val strictAfterMidnight = trackingVm.uiState.first { it.currentlyMissedCount == 1 }
+        assertEquals(1, strictAfterMidnight.currentlyMissedCount)
     }
 
     @Test
@@ -379,24 +385,24 @@ class StrictTrackingAndSnapshotIntegrationTest {
         ) as CreateTaskResult.Success
         val id = created.occurrenceId
 
-        // 1. Miss deadline A (Dec 10 10:00 IST)
-        timeProvider.currentZoned = ZonedDateTime.of(dec10, LocalTime.of(10, 5), ist)
+        // 1. Miss deadline A (Dec 10 -> midnight rollover Dec 11)
+        timeProvider.currentZoned = ZonedDateTime.of(dec10.plusDays(1), LocalTime.of(0, 5), ist)
         assertEquals(1, reconcileStrictTracking())
         assertEquals(0, reconcileStrictTracking())
 
-        // 2. Reschedule to deadline B (Dec 10 14:00 IST) and miss B
-        timeProvider.currentZoned = ZonedDateTime.of(dec10, LocalTime.of(10, 10), ist)
-        assertTrue(rescheduleTask(id, dec10, LocalTime.of(14, 0)))
-        timeProvider.currentZoned = ZonedDateTime.of(dec10, LocalTime.of(14, 5), ist)
+        // 2. Reschedule to deadline B (Dec 11 14:00 IST) and miss B at Dec 12 midnight
+        timeProvider.currentZoned = ZonedDateTime.of(dec10.plusDays(1), LocalTime.of(10, 10), ist)
+        assertTrue(rescheduleTask(id, dec10.plusDays(1), LocalTime.of(14, 0)))
+        timeProvider.currentZoned = ZonedDateTime.of(dec10.plusDays(2), LocalTime.of(0, 5), ist)
         assertEquals(1, reconcileStrictTracking())
         assertEquals(0, reconcileStrictTracking())
 
-        // 3. Travel westward strictly forward in physical epoch (14:05 IST = 03:35 EST),
-        // reschedule BACK to deadline A's exact local date/time (Dec 10 10:00), and miss again!
-        timeProvider.currentZoned = ZonedDateTime.of(dec10, LocalTime.of(14, 10), ist).withZoneSameInstant(est)
-        assertTrue(rescheduleTask(id, dec10, LocalTime.of(10, 0)))
+        // 3. Travel westward (00:05 IST Dec 12 = 13:35 EST Dec 11),
+        // reschedule to Dec 12 10:00 EST, and miss at Dec 13 midnight!
+        timeProvider.currentZoned = ZonedDateTime.of(dec10.plusDays(2), LocalTime.of(0, 10), ist).withZoneSameInstant(est)
+        assertTrue(rescheduleTask(id, dec10.plusDays(2), LocalTime.of(10, 0)))
         assertEquals(OccurrenceStatus.PENDING, taskRepository.getOccurrenceById(id)?.status)
-        timeProvider.currentZoned = ZonedDateTime.of(dec10, LocalTime.of(10, 5), est)
+        timeProvider.currentZoned = ZonedDateTime.of(dec10.plusDays(3), LocalTime.of(0, 5), est)
         assertEquals(1, reconcileStrictTracking())
         assertEquals(0, reconcileStrictTracking())
 
@@ -463,8 +469,8 @@ class StrictTrackingAndSnapshotIntegrationTest {
         assertEquals(1, dec11Restored.scheduledCount)
         assertEquals(1, dec11Restored.pendingEndOfDayCount)
 
-        // Task 3: Archive AFTER deadline -> transitions to MISSED & preserves Dec 11 missed snapshot
-        timeProvider.currentZoned = ZonedDateTime.of(dec11, LocalTime.of(18, 0), ZoneId.of("UTC"))
+        // Task 3: Archive AFTER due date ends (Dec 12) -> transitions to MISSED & preserves Dec 11 missed snapshot
+        timeProvider.currentZoned = ZonedDateTime.of(dec11.plusDays(1), LocalTime.of(1, 0), ZoneId.of("UTC"))
         assertTrue(archiveTask(tSameDayId))
         val occAfterLateArchive = taskRepository.getOccurrenceById(tSameDayId)!!
         assertEquals(OccurrenceStatus.MISSED, occAfterLateArchive.status)

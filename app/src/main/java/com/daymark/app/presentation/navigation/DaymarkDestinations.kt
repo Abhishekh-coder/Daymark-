@@ -13,6 +13,7 @@ sealed class DaymarkRoute(val route: String) {
     data object TaskArchive : DaymarkRoute("task_archive")
     data object AppearanceSettings : DaymarkRoute("appearance_settings")
     data object NotificationSettings : DaymarkRoute("notification_settings")
+    data object PermissionsAccess : DaymarkRoute("permissions_access")
     data object DataManagement : DaymarkRoute("data_management")
     data object PersonalProfile : DaymarkRoute("personal_profile")
 

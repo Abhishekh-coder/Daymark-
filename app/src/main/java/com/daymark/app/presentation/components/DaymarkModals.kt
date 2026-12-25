@@ -2,13 +2,16 @@ package com.daymark.app.presentation.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
@@ -75,11 +78,15 @@ fun TaskActionsModalHost(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                     ActionMenuItem(
                         icon = Icons.Outlined.CheckCircle,
-                        label = "Mark Complete",
+                        label = if (activeTask.section == com.daymark.app.domain.model.TaskSection.COMPLETED) {
+                            "Restore to Incomplete"
+                        } else {
+                            "Mark Complete"
+                        },
                         tint = semantic.success,
                         onClick = { onMarkComplete(activeTask) },
                     )
@@ -101,16 +108,24 @@ fun TaskActionsModalHost(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { onArchive(activeTask) },
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    )
                     ActionMenuItem(
                         icon = Icons.Outlined.Delete,
                         label = "Delete Task",
                         tint = MaterialTheme.colorScheme.error,
+                        isDestructive = true,
                         onClick = { onDelete(activeTask) },
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = com.daymark.app.presentation.theme.DaymarkSizes.TouchTargetMin),
+                ) {
                     Text("Close")
                 }
             },
@@ -144,18 +159,27 @@ private fun ActionMenuItem(
     icon: ImageVector,
     label: String,
     tint: Color,
+    isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val itemShape = RoundedCornerShape(10.dp)
+    val itemShape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = com.daymark.app.presentation.theme.DaymarkSizes.TouchTargetMin)
             .daymarkPressFeedback(
                 interactionSource = interactionSource,
                 pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
             )
             .clip(itemShape)
+            .then(
+                if (isDestructive) {
+                    Modifier.background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f), itemShape)
+                } else {
+                    Modifier
+                },
+            )
             .daymarkPointerHoverOverlay(
                 interactionSource = interactionSource,
                 shape = itemShape,
@@ -165,15 +189,20 @@ private fun ActionMenuItem(
                 indication = LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(vertical = 10.dp, horizontal = 6.dp),
+            .padding(vertical = 10.dp, horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (tint == MaterialTheme.colorScheme.error) tint else MaterialTheme.colorScheme.onSurface,
+            color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

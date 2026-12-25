@@ -30,6 +30,7 @@ enum class ReminderScheduleState {
     FIRED,
     CANCELLED,
     PERMISSION_BLOCKED,
+    POST_FAILED,
 }
 
 data class TaskSeries(

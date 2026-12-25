@@ -20,13 +20,13 @@ Daymark enforces a strict separation between **derived UI classification** and *
 ### 2.1 Overdue Detection Rules & Time Field Semantics (Exact)
 Let `now = ZonedDateTime.now(zoneId)` and `today = now.toLocalDate()`:
 
-- **Time Field Roles:** `startTimeLocal` and `endTimeLocal` remain distinct informational time-block fields and never trigger overdue status. **`dueTimeLocal` alone** determines deadline status.
+- **Time Field Roles:** `startTimeLocal` and `endTimeLocal` remain distinct informational time-block fields and never trigger **Overdue** status. Crossing `endTimeLocal` on `dueDateLocal == today` makes an incomplete task **Late** (still shown in **Today's Tasks** and completable as `COMPLETED_LATE` before midnight). **`dueDateLocal` / `dueTimeLocal`** govern overdue status as follows:
 1. **Timed Task (`dueTimeLocal != null`):**
    - Deadline instant = `ZonedDateTime.of(dueDateLocal, dueTimeLocal, zoneId)`.
-   - Becomes **Overdue** immediately at and after the deadline (`!now.isBefore(deadlineInstant)`, i.e. `now >= deadlineInstant`).
-2. **All-Day Task (`dueTimeLocal == null`):**
-   - Effective deadline instant = `ZonedDateTime.of(dueDateLocal.plusDays(1), LocalTime.MIDNIGHT, zoneId)` (beginning of the following local day).
-   - Becomes **Overdue** immediately at `00:00` of `dueDateLocal.plusDays(1)` (`dueDateLocal < today`).
+   - Becomes **Overdue** at and after the deadline (`!now.isBefore(deadlineInstant)`, i.e. `now >= deadlineInstant`).
+2. **All-Day / Un-timed Task (`dueTimeLocal == null`):**
+   - Effective overdue instant = `ZonedDateTime.of(dueDateLocal.plusDays(1), LocalTime.MIDNIGHT, zoneId)` (beginning of the following local calendar day).
+   - Becomes **Overdue** at `00:00` of `dueDateLocal.plusDays(1)` (`dueDateLocal < today`), never on the same day merely because `endTimeLocal` passed.
 
 ### 2.2 `TaskClassificationEngine` Section Mapping
 

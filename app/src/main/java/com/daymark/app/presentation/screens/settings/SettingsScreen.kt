@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +74,7 @@ fun SettingsScreen(
     onOpenTaskArchive: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onOpenPermissionsAccess: () -> Unit = {},
     onOpenDataManagement: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -218,6 +220,14 @@ fun SettingsScreen(
                             title = "Notifications",
                             subtitle = "Local reminders & overdue alerts",
                             onClick = onOpenNotifications,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        SettingsNavRow(
+                            icon = Icons.Outlined.VerifiedUser,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            title = "Permissions & Notifications",
+                            subtitle = "Notification permission, channels, exact alarms & battery",
+                            onClick = onOpenPermissionsAccess,
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         val hapticsInteraction = remember { MutableInteractionSource() }

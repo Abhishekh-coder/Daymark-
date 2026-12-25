@@ -42,6 +42,7 @@ data class AddTaskUiState(
     val dueDate: LocalDate = LocalDate.of(2026, 12, 10),
     val startTime: LocalTime? = null,
     val endTime: LocalTime? = null,
+    val timeBlockError: String? = null,
     val dueTime: LocalTime? = null,
     val repeatEnabled: Boolean = false,
     val recurrenceFrequency: RecurrenceFrequency = RecurrenceFrequency.NONE,
@@ -618,12 +619,29 @@ class AddTaskViewModel @Inject constructor(
     }
 
     fun updateStartTime(time: LocalTime?) {
-        _uiState.update { it.copy(startTime = time) }
+        _uiState.update { state ->
+            state.copy(
+                startTime = time,
+                timeBlockError = computeTimeBlockError(time, state.endTime),
+            )
+        }
     }
 
     fun updateEndTime(time: LocalTime?) {
-        _uiState.update { it.copy(endTime = time) }
+        _uiState.update { state ->
+            state.copy(
+                endTime = time,
+                timeBlockError = computeTimeBlockError(state.startTime, time),
+            )
+        }
     }
+
+    private fun computeTimeBlockError(start: LocalTime?, end: LocalTime?): String? =
+        if (start != null && end != null && end.isBefore(start)) {
+            "End time must be after or equal to start time"
+        } else {
+            null
+        }
 
     fun updateDueTime(time: LocalTime?) {
         _uiState.update { it.copy(dueTime = time) }
@@ -708,6 +726,10 @@ class AddTaskViewModel @Inject constructor(
                     titleError = "Task title is required",
                 )
             }
+            return
+        }
+        if (current.timeBlockError != null) {
+            _uiState.update { it.copy(currentStage = AddTaskStage.SCHEDULE) }
             return
         }
 

@@ -41,11 +41,41 @@ class ReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var dispatchers: AppDispatchers
 
     override fun onReceive(context: Context, intent: Intent) {
-        val occurrenceId = intent.getStringExtra(AndroidReminderPlatformScheduler.EXTRA_OCCURRENCE_ID)
-            ?: intent.data?.lastPathSegment
-            ?: return
+        val action = intent.action ?: return
+        if (action != AndroidReminderPlatformScheduler.ACTION_FIRE_REMINDER &&
+            action != AndroidReminderPlatformScheduler.ACTION_RETRY_REMINDER
+        ) {
+            return
+        }
+        val occurrenceId = (
+            intent.getStringExtra(AndroidReminderPlatformScheduler.EXTRA_OCCURRENCE_ID)
+                ?: intent.data?.lastPathSegment
+            )?.takeIf { it.isNotBlank() } ?: return
 
         runAsync(dispatchers) {
+            dispatchValidated(action, occurrenceId)
+        }
+    }
+
+    internal suspend fun handleIntent(intent: Intent): Boolean {
+        val action = intent.action ?: return false
+        if (action != AndroidReminderPlatformScheduler.ACTION_FIRE_REMINDER &&
+            action != AndroidReminderPlatformScheduler.ACTION_RETRY_REMINDER
+        ) {
+            return false
+        }
+        val occurrenceId = (
+            intent.getStringExtra(AndroidReminderPlatformScheduler.EXTRA_OCCURRENCE_ID)
+                ?: intent.data?.lastPathSegment
+            )?.takeIf { it.isNotBlank() } ?: return false
+        dispatchValidated(action, occurrenceId)
+        return true
+    }
+
+    private suspend fun dispatchValidated(action: String, occurrenceId: String) {
+        if (action == AndroidReminderPlatformScheduler.ACTION_RETRY_REMINDER) {
+            reconcileRemindersUseCase.handleReminderRetryAlarmFired(occurrenceId)
+        } else {
             reconcileRemindersUseCase.handleReminderAlarmFired(occurrenceId)
         }
     }
@@ -86,21 +116,26 @@ class OverdueSummaryReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         runAsync(dispatchers) {
-            reconcileStrictTrackingUseCase()
-            val prefs = preferencesRepository.observePreferences().first()
-            if (prefs.notificationsEnabled) {
-                val active = taskRepository.observeActiveOccurrences().first()
-                val classified = classificationEngine.classifyAll(active, timeProvider.nowZoned())
-                if (classified.overdue.isNotEmpty()) {
-                    notificationPresenter.showDailyOverdueSummaryNotification(
-                        overdueCount = classified.overdue.size,
-                        overdueTitles = classified.overdue.map { it.title },
-                        soundAndVibration = prefs.soundAndVibrationEnabled,
-                    )
-                }
-            }
-            reconcileRemindersUseCase.reconcileAllReminders()
+            handleDailySummary()
         }
+    }
+
+    internal suspend fun handleDailySummary() {
+        reconcileStrictTrackingUseCase()
+        val prefs = preferencesRepository.observePreferences().first()
+        if (prefs.notificationsEnabled) {
+            val active = taskRepository.observeActiveOccurrences().first()
+            val classified = classificationEngine.classifyAll(active, timeProvider.nowZoned())
+            if (classified.today.isNotEmpty()) {
+                val result = notificationPresenter.showDailyOverdueSummaryNotification(
+                    overdueCount = classified.today.size,
+                    overdueTitles = classified.today.map { it.title },
+                    soundAndVibration = prefs.soundAndVibrationEnabled,
+                )
+                android.util.Log.i("DaymarkNotif", "Daily pending summary post result=$result count=${classified.today.size}")
+            }
+        }
+        reconcileRemindersUseCase.reconcileAllReminders()
     }
 }
 

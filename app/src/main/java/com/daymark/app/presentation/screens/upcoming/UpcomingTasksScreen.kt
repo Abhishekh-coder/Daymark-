@@ -189,8 +189,10 @@ fun UpcomingTasksScreen(
                                     TaskCard(
                                         task = task,
                                         isOverdue = countdown is DeadlineCountdown.Overdue,
+                                        isLate = countdown is DeadlineCountdown.Late,
                                         countdownLabel = countdown?.label,
                                         isCountdownOverdue = countdown is DeadlineCountdown.Overdue,
+                                        isCountdownLate = countdown is DeadlineCountdown.Late,
                                         onToggleComplete = { viewModel.completeTask(task.id) },
                                         onCardClick = { onEditTask(task.id) },
                                         onMenuClick = { actionsTaskId = task.id },
@@ -216,8 +218,10 @@ fun UpcomingTasksScreen(
                                         TaskCard(
                                             task = entry.nextOccurrence,
                                             isOverdue = nextCountdown is DeadlineCountdown.Overdue,
+                                            isLate = nextCountdown is DeadlineCountdown.Late,
                                             countdownLabel = nextCountdown?.label,
                                             isCountdownOverdue = nextCountdown is DeadlineCountdown.Overdue,
+                                            isCountdownLate = nextCountdown is DeadlineCountdown.Late,
                                             onToggleComplete = { viewModel.completeTask(entry.nextOccurrence.id) },
                                             onCardClick = { onEditTask(entry.nextOccurrence.id) },
                                             onMenuClick = { actionsTaskId = entry.nextOccurrence.id },

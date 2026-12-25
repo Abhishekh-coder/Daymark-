@@ -2,12 +2,15 @@ package com.daymark.app.presentation.update
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,8 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.daymark.app.domain.update.ReleaseInfo
 import com.daymark.app.domain.update.UpdateDownloadState
 import com.daymark.app.presentation.motion.DaymarkAnimatedModalHost
@@ -57,6 +62,7 @@ fun UpdateModalHosts(
     val activePopupRelease = state.availableRelease.takeIf { state.showUpdateDialog }
     DaymarkAnimatedModalHost(
         targetState = activePopupRelease,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = {
             if (state.downloadState !is UpdateDownloadState.Downloading &&
                 state.downloadState !is UpdateDownloadState.Verifying
@@ -74,12 +80,17 @@ fun UpdateModalHosts(
             onUpdateNow = onUpdateNow,
             onCancelDownload = onCancelDownload,
             onOpenPermissionSettings = onOpenPermissionSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = 420.dp),
         )
     }
 
     val activeDetailsRelease = state.availableRelease.takeIf { state.showReleaseDetails }
     DaymarkAnimatedModalHost(
         targetState = activeDetailsRelease,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onCloseDetails,
     ) { release ->
         ReleaseDetailsDialogContent(
@@ -87,12 +98,17 @@ fun UpdateModalHosts(
             currentVersionName = state.currentVersionName,
             onClose = onCloseDetails,
             onUpdateNow = onUpdateNow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = 420.dp),
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UpdateAvailableDialogContent(
+internal fun UpdateAvailableDialogContent(
     release: ReleaseInfo,
     currentVersionName: String,
     downloadState: UpdateDownloadState,
@@ -101,11 +117,13 @@ private fun UpdateAvailableDialogContent(
     onUpdateNow: () -> Unit,
     onCancelDownload: () -> Unit,
     onOpenPermissionSettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isBusy = downloadState is UpdateDownloadState.Downloading ||
         downloadState is UpdateDownloadState.Verifying
 
     DaymarkModalScaffold(
+        modifier = modifier,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -113,9 +131,11 @@ private fun UpdateAvailableDialogContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.SystemUpdate,
@@ -124,13 +144,14 @@ private fun UpdateAvailableDialogContent(
                         modifier = Modifier.size(22.dp),
                     )
                     Text(
-                        text = "A new Daymark update is available!",
+                        text = "A new Daymark update is available",
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 IconButton(
                     onClick = if (isBusy) onCancelDownload else onDismiss,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(DaymarkSizes.TouchTargetMin),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -141,18 +162,24 @@ private fun UpdateAvailableDialogContent(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Surface(
                     shape = RoundedCornerShape(DaymarkRadii.Sm),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "v$currentVersionName → v${release.versionName}",
@@ -162,7 +189,7 @@ private fun UpdateAvailableDialogContent(
                         release.apkSizeBytes?.let { bytes ->
                             Text(
                                 text = formatMegabytes(bytes),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -171,21 +198,25 @@ private fun UpdateAvailableDialogContent(
 
                 when (downloadState) {
                     is UpdateDownloadState.Idle -> {
-                        val summary = remember(release.releaseNotes) {
-                            ReleaseNotesFormatter.formatAsSummary(
+                        val formattedNotes = remember(release.releaseNotes) {
+                            ReleaseNotesFormatter.formatAsAnnotatedString(
                                 rawMarkdown = release.releaseNotes,
-                                maxLines = 4,
                                 monoFontFamily = DaymarkMonoFontFamily,
                             )
                         }
-                        if (summary.text.isNotBlank()) {
-                            Text(
-                                text = summary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (formattedNotes.text.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(DaymarkRadii.Sm),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = formattedNotes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
                         } else {
                             Text(
                                 text = "A newer signed release of Daymark is ready to install.",
@@ -262,14 +293,16 @@ private fun UpdateAvailableDialogContent(
                     OutlinedButton(
                         onClick = onCancelDownload,
                         shape = RoundedCornerShape(DaymarkRadii.Md),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(DaymarkSizes.ButtonHeight),
+                            .heightIn(min = DaymarkSizes.ButtonHeight),
                     ) {
                         Text(
                             text = "Cancel",
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -278,80 +311,96 @@ private fun UpdateAvailableDialogContent(
                     Button(
                         onClick = onOpenPermissionSettings,
                         shape = RoundedCornerShape(DaymarkRadii.Md),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(DaymarkSizes.ButtonHeight),
+                            .heightIn(min = DaymarkSizes.ButtonHeight),
                     ) {
                         Text(
                             text = "Open Settings",
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            onClick = onViewDetails,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("View Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Maybe Later", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    UpdateDialogSecondaryActions(
+                        onViewDetails = onViewDetails,
+                        onDismiss = onDismiss,
+                    )
                 }
 
                 else -> {
                     Button(
                         onClick = onUpdateNow,
                         shape = RoundedCornerShape(DaymarkRadii.Md),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(DaymarkSizes.ButtonHeight),
+                            .heightIn(min = DaymarkSizes.ButtonHeight),
                     ) {
                         Text(
                             text = if (downloadState is UpdateDownloadState.Failed) "Retry" else "Update Now",
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            onClick = onViewDetails,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("View Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Maybe Later", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    UpdateDialogSecondaryActions(
+                        onViewDetails = onViewDetails,
+                        onDismiss = onDismiss,
+                    )
                 }
             }
         },
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReleaseDetailsDialogContent(
+private fun UpdateDialogSecondaryActions(
+    onViewDetails: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(
+            onClick = onViewDetails,
+            modifier = Modifier.heightIn(min = DaymarkSizes.TouchTargetMin),
+        ) {
+            Text(
+                text = "View Details",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.heightIn(min = DaymarkSizes.TouchTargetMin),
+        ) {
+            Text(
+                text = "Maybe Later",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ReleaseDetailsDialogContent(
     release: ReleaseInfo,
     currentVersionName: String,
     onClose: () -> Unit,
     onUpdateNow: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     DaymarkModalScaffold(
+        modifier = modifier,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -369,7 +418,10 @@ private fun ReleaseDetailsDialogContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(DaymarkSizes.TouchTargetMin),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "Close release details",
@@ -431,27 +483,31 @@ private fun ReleaseDetailsDialogContent(
             Button(
                 onClick = onUpdateNow,
                 shape = RoundedCornerShape(DaymarkRadii.Md),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(DaymarkSizes.ButtonHeight),
+                    .heightIn(min = DaymarkSizes.ButtonHeight),
             ) {
                 Text(
                     text = "Update Now",
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
                 )
             }
             OutlinedButton(
                 onClick = onClose,
                 shape = RoundedCornerShape(DaymarkRadii.Md),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(DaymarkSizes.ButtonHeight),
+                    .heightIn(min = DaymarkSizes.ButtonHeight),
             ) {
                 Text(
                     text = "Close",
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
                 )
             }
         },

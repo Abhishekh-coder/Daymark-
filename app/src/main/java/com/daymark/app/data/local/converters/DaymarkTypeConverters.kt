@@ -59,5 +59,7 @@ class DaymarkTypeConverters {
     fun fromReminderScheduleState(value: ReminderScheduleState?): String? = value?.name
 
     @TypeConverter
-    fun toReminderScheduleState(value: String?): ReminderScheduleState? = value?.let { ReminderScheduleState.valueOf(it) }
+    fun toReminderScheduleState(value: String?): ReminderScheduleState? = value?.let { raw ->
+        runCatching { ReminderScheduleState.valueOf(raw) }.getOrElse { ReminderScheduleState.UNSCHEDULED }
+    }
 }

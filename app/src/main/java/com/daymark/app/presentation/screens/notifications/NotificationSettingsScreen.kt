@@ -48,6 +48,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daymark.app.domain.model.ReminderLeadTime
+import com.daymark.app.domain.notification.NotificationPostResult
 import com.daymark.app.presentation.components.DaymarkSectionCard
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.DaymarkTimePickerDialog
@@ -106,6 +107,7 @@ fun NotificationSettingsScreen(
         onOpenExactAlarmSettings = { openExactAlarmSettings(context) },
         onOpenBatteryOptimizationSettings = { openBatterySettings(context) },
         onOpenReminderChannelSettings = { openReminderChannelSettings(context) },
+        onSendTestNotification = viewModel::sendTestNotification,
         modifier = modifier,
     )
 }
@@ -123,6 +125,7 @@ fun NotificationSettingsContent(
     onOpenExactAlarmSettings: () -> Unit,
     onOpenBatteryOptimizationSettings: () -> Unit,
     onOpenReminderChannelSettings: () -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSummaryTimePicker by remember { mutableStateOf(false) }
@@ -301,6 +304,45 @@ fun NotificationSettingsContent(
                             )
                         }
 
+                        if (!state.appNotificationsEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Text(
+                                text = "App-level notifications are disabled in Android Settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        OutlinedButton(
+                            onClick = onSendTestNotification,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = "Send Test Notification")
+                        }
+
+                        state.lastTestNotificationResult?.let { result ->
+                            val (statusText, isError) = formatTestNotificationResult(result)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isError) {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
+
                         Text(
                             text = "Scheduled: ${state.scheduledRemindersCount}  |  Queued (permission): ${state.permissionBlockedRemindersCount}",
                             style = DaymarkMonoTextStyle,
@@ -388,11 +430,23 @@ fun NotificationSettingsContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "Daily Overdue Summary Time",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "Daily Pending Tasks Reminder",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Summarizes incomplete tasks still pending for today. Does not change due dates, assign due times, or mark tasks Overdue.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Text(
                                     text = state.dailyOverdueSummaryTimeLocal.format(SummaryTimeFmt),
                                     style = DaymarkMonoTextStyle,
@@ -472,3 +526,19 @@ private fun openReminderChannelSettings(context: Context) {
         openAppNotificationSettings(context)
     }
 }
+
+private fun formatTestNotificationResult(result: NotificationPostResult): Pair<String, Boolean> =
+    when (result) {
+        NotificationPostResult.Posted ->
+            "Test notification accepted by Android. Audible sound and heads-up banners still depend on system DND, ringer volume, and channel settings." to false
+        NotificationPostResult.BlockedRuntimePermission ->
+            "Blocked: Android notification permission (POST_NOTIFICATIONS) is denied." to true
+        NotificationPostResult.BlockedAppNotificationsDisabled ->
+            "Blocked: App-level notifications are disabled in Android Settings." to true
+        is NotificationPostResult.BlockedChannelDisabled ->
+            "Blocked: Notification channel (${result.channelId}) is turned off in Android Settings." to true
+        is NotificationPostResult.BlockedChannelConfiguration ->
+            "Blocked: ${result.reason}" to true
+        is NotificationPostResult.SecurityOrPlatformFailure ->
+            "Submission failed${result.reason?.let { ": $it" } ?: "."}" to true
+    }

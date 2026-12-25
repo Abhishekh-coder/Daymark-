@@ -15,7 +15,9 @@ data class CompletionPreStateSnapshot(
     val reminderTriggerEpochMs: Long? = null,
 ) {
     fun toOccurrenceStatus(): OccurrenceStatus = OccurrenceStatus.valueOf(status)
-    fun toReminderState(): ReminderScheduleState? = reminderState?.let { ReminderScheduleState.valueOf(it) }
+    fun toReminderState(): ReminderScheduleState? = reminderState?.let { raw ->
+        runCatching { ReminderScheduleState.valueOf(raw) }.getOrNull()
+    }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

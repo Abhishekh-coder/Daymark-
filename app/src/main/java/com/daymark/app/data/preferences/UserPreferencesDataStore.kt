@@ -13,6 +13,7 @@ import com.daymark.app.domain.model.ReminderLeadTime
 import com.daymark.app.domain.model.ThemeMode
 import com.daymark.app.domain.model.UserPreferences
 import com.daymark.app.domain.repository.ObsoleteAlarmCancelTarget
+import com.daymark.app.domain.repository.ReminderRetryMetadata
 import com.daymark.app.domain.update.UpdatePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -41,6 +42,7 @@ class UserPreferencesDataStore @Inject constructor(
         val DAILY_TASK_TARGET = intPreferencesKey("daily_task_target")
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
         val PENDING_OBSOLETE_ALARM_CANCELS = stringSetPreferencesKey("pending_obsolete_alarm_cancels")
+        val REMINDER_RETRY_METADATA = stringSetPreferencesKey("reminder_retry_metadata")
         val LAST_UPDATE_CHECK_EPOCH_MS = longPreferencesKey("last_update_check_epoch_ms")
         val DISMISSED_UPDATE_VERSION_CODE = intPreferencesKey("dismissed_update_version_code")
     }
@@ -138,6 +140,8 @@ class UserPreferencesDataStore @Inject constructor(
             prefs[Keys.DAILY_TASK_TARGET] = preferences.dailyTaskTarget.coerceIn(1, 30)
             // Keep V1 offline-first default unless explicitly enabled later
             prefs[Keys.CLOUD_SYNC_ENABLED] = preferences.cloudSyncEnabled
+            // Clear retry metadata from any prior database during Replace restore.
+            prefs.remove(Keys.REMINDER_RETRY_METADATA)
             // Preserve PENDING_OBSOLETE_ALARM_CANCELS so interrupted Replace cleanup survives preference writes.
         }
     }
@@ -178,6 +182,62 @@ class UserPreferencesDataStore @Inject constructor(
                 prefs.remove(Keys.PENDING_OBSOLETE_ALARM_CANCELS)
             } else {
                 prefs[Keys.PENDING_OBSOLETE_ALARM_CANCELS] = remaining
+            }
+        }
+    }
+
+    suspend fun getReminderRetryMetadata(): Map<String, ReminderRetryMetadata> {
+        val rawSet = dataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .first()[Keys.REMINDER_RETRY_METADATA]
+            .orEmpty()
+        return buildMap {
+            for (encoded in rawSet) {
+                val parts = encoded.split('|')
+                if (parts.size != 3) continue
+                val count = parts[1].toIntOrNull() ?: continue
+                val lastAttempt = parts[2].toLongOrNull() ?: continue
+                put(parts[0], ReminderRetryMetadata(parts[0], count, lastAttempt))
+            }
+        }
+    }
+
+    suspend fun upsertReminderRetryMetadata(metadata: ReminderRetryMetadata) {
+        dataStore.edit { prefs ->
+            val filtered = prefs[Keys.REMINDER_RETRY_METADATA].orEmpty()
+                .filterNot { it.startsWith("${metadata.occurrenceId}|") }
+                .toMutableSet()
+            filtered.add("${metadata.occurrenceId}|${metadata.retryCount}|${metadata.lastAttemptEpochMs}")
+            prefs[Keys.REMINDER_RETRY_METADATA] = filtered
+        }
+    }
+
+    suspend fun clearReminderRetryMetadata(occurrenceId: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.REMINDER_RETRY_METADATA].orEmpty()
+            val remaining = current.filterNot { it.startsWith("$occurrenceId|") }.toSet()
+            if (remaining.isEmpty()) {
+                prefs.remove(Keys.REMINDER_RETRY_METADATA)
+            } else {
+                prefs[Keys.REMINDER_RETRY_METADATA] = remaining
+            }
+        }
+    }
+
+    suspend fun retainReminderRetryMetadataForIds(validOccurrenceIds: Set<String>) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.REMINDER_RETRY_METADATA].orEmpty()
+            if (current.isEmpty()) return@edit
+            val retained = current.filter { encoded ->
+                val occId = encoded.substringBefore('|', "")
+                occId in validOccurrenceIds
+            }.toSet()
+            if (retained.isEmpty()) {
+                prefs.remove(Keys.REMINDER_RETRY_METADATA)
+            } else {
+                prefs[Keys.REMINDER_RETRY_METADATA] = retained
             }
         }
     }

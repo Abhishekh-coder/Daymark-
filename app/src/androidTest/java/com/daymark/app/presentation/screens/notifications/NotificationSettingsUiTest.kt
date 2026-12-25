@@ -40,5 +40,6 @@ class NotificationSettingsUiTest {
         composeRule.onNodeWithText("Grant Notification Permission").assertIsDisplayed()
         composeRule.onNodeWithText("Allow Exact Alarms").assertIsDisplayed()
         composeRule.onNodeWithText("Scheduled: 0  |  Queued (permission): 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Send Test Notification").assertIsDisplayed()
     }
 }

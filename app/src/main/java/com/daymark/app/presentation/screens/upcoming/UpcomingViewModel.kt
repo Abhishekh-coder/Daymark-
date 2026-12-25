@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -114,6 +116,12 @@ class UpcomingViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val snackbarState = MutableStateFlow(UpcomingSnackbar())
+    private val inFlightCompletions = mutableSetOf<String>()
+    private val inFlightUndos = mutableSetOf<String>()
+    private val taskMutationMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private fun mutexFor(taskId: String): Mutex =
+        taskMutationMutexes.getOrPut(taskId) { Mutex() }
     private val expandedSeriesIds = MutableStateFlow<Set<String>>(emptySet())
     private val dayHeaderFormat = DateTimeFormatter.ofPattern("EEE, MMM d")
 
@@ -211,18 +219,32 @@ class UpcomingViewModel @Inject constructor(
     }
 
     fun completeTask(taskId: String) {
+        if (!inFlightCompletions.add(taskId)) return
         viewModelScope.launch {
-            val task = taskRepository.getOccurrenceById(taskId)
-            if (completeTaskUseCase(taskId) && task != null) {
-                snackbarState.value = UpcomingSnackbar(id = taskId, title = task.title)
+            try {
+                mutexFor(taskId).withLock {
+                    val task = taskRepository.getOccurrenceById(taskId)
+                    if (completeTaskUseCase(taskId) && task != null) {
+                        snackbarState.value = UpcomingSnackbar(id = taskId, title = task.title)
+                    }
+                }
+            } finally {
+                inFlightCompletions.remove(taskId)
             }
         }
     }
 
     fun undoCompletion(taskId: String) {
+        if (!inFlightUndos.add(taskId)) return
         viewModelScope.launch {
-            undoCompletionUseCase(taskId)
-            snackbarState.value = UpcomingSnackbar()
+            try {
+                mutexFor(taskId).withLock {
+                    undoCompletionUseCase(taskId)
+                    snackbarState.value = UpcomingSnackbar()
+                }
+            } finally {
+                inFlightUndos.remove(taskId)
+            }
         }
     }
 

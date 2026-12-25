@@ -1,6 +1,7 @@
 package com.daymark.app.domain.usecase
 
 import com.daymark.app.core.datetime.DaymarkTimeProvider
+import com.daymark.app.domain.engine.TaskClassificationEngine
 import com.daymark.app.domain.model.OccurrenceStatus
 import com.daymark.app.domain.model.ReminderScheduleState
 import com.daymark.app.domain.model.TaskEvent
@@ -18,6 +19,7 @@ class UndoCompletionUseCase @Inject constructor(
     private val reconcileRemindersUseCase: ReconcileRemindersUseCase,
     private val reconcileStrictTrackingUseCase: ReconcileStrictTrackingUseCase,
     private val timeProvider: DaymarkTimeProvider,
+    private val classificationEngine: TaskClassificationEngine = TaskClassificationEngine(timeProvider),
 ) {
     suspend operator fun invoke(occurrenceId: String): Boolean {
         val affectedDates = mutableSetOf<LocalDate>()
@@ -39,8 +41,15 @@ class UndoCompletionUseCase @Inject constructor(
             val nowZoned = timeProvider.nowZoned()
             val nowEpoch = timeProvider.nowInstantEpochMs()
 
-            val restoredStatus = snapshot?.toOccurrenceStatus() ?: OccurrenceStatus.PENDING
-            val restoredWasEverOverdue = snapshot?.wasEverOverdue ?: false
+            // Recalculate restored state according to original dueDateLocal and current local time
+            val isNowOverdue = !occurrence.isArchived &&
+                classificationEngine.isOverdueSchedule(occurrence.dueDateLocal, nowZoned)
+            val restoredStatus = if (isNowOverdue) {
+                OccurrenceStatus.MISSED
+            } else {
+                OccurrenceStatus.PENDING
+            }
+            val restoredWasEverOverdue = (snapshot?.wasEverOverdue ?: false) || isNowOverdue
             val restoredCompletedAt = snapshot?.completedAtEpochMs
 
             val restoredReminder = details.reminder?.let { rem ->

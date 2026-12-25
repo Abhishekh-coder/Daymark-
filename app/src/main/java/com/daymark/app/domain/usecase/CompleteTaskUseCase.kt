@@ -35,9 +35,12 @@ class CompleteTaskUseCase @Inject constructor(
             val nowZoned = timeProvider.nowZoned()
             val nowEpoch = timeProvider.nowInstantEpochMs()
 
-            // Completion is judged against the active/revised deadline: expired (now >= deadline) or MISSED => COMPLETED_LATE
-            val isLate = occurrence.status == OccurrenceStatus.MISSED ||
-                classificationEngine.isExpired(occurrence, nowZoned)
+            // Completion is judged against the active schedule:
+            // - Overdue (MISSED or past local calendar date) => COMPLETED_LATE + preserves wasEverOverdue
+            // - Same-day Late (past block endTimeLocal / dueTimeLocal) => COMPLETED_LATE
+            val isOverdue = occurrence.status == OccurrenceStatus.MISSED ||
+                classificationEngine.isOverdueSchedule(occurrence.dueDateLocal, nowZoned)
+            val isLate = isOverdue || classificationEngine.isLate(occurrence, nowZoned)
 
             val completedStatus = if (isLate) {
                 OccurrenceStatus.COMPLETED_LATE
@@ -60,7 +63,7 @@ class CompleteTaskUseCase @Inject constructor(
 
             val updatedOccurrence = occurrence.copy(
                 status = completedStatus,
-                wasEverOverdue = occurrence.wasEverOverdue || isLate,
+                wasEverOverdue = occurrence.wasEverOverdue || isOverdue,
                 completedAtEpochMs = nowEpoch,
                 updatedAtEpochMs = nowEpoch,
             )

@@ -40,8 +40,32 @@ class ReconcileStrictTrackingUseCase @Inject constructor(
             var missedTransitionCount = 0
 
             taskRepository.runInTransaction {
-                val allOccurrences = taskRepository.getAllOccurrencesIncludingArchived()
-                val allEvents = analyticsRepository.getAllEvents()
+                val initialOccurrences = taskRepository.getAllOccurrencesIncludingArchived()
+                val initialEvents = analyticsRepository.getAllEvents()
+                val prematureMissed = trackingEngine.detectPrematureSameDayMissed(
+                    occurrences = initialOccurrences,
+                    existingEvents = initialEvents,
+                    nowZoned = nowZoned,
+                    nowEpochMs = nowEpoch,
+                )
+                for ((restoredOcc, restoreEvent) in prematureMissed) {
+                    taskRepository.updateOccurrenceWithEvent(
+                        occurrence = restoredOcc,
+                        reminder = null,
+                        event = restoreEvent,
+                    )
+                }
+
+                val allOccurrences = if (prematureMissed.isNotEmpty()) {
+                    taskRepository.getAllOccurrencesIncludingArchived()
+                } else {
+                    initialOccurrences
+                }
+                val allEvents = if (prematureMissed.isNotEmpty()) {
+                    analyticsRepository.getAllEvents()
+                } else {
+                    initialEvents
+                }
 
                 val batch = trackingEngine.detectNewlyMissedOccurrences(
                     occurrences = allOccurrences,

@@ -40,12 +40,14 @@ data class EditTaskUiState(
     val title: String = "",
     val description: String = "",
     val titleError: String? = null,
+    val timeBlockError: String? = null,
     val priority: EisenhowerPriority = EisenhowerPriority.IMPORTANT_URGENT,
     val dueDate: LocalDate = LocalDate.of(2026, 12, 10),
     val startTime: LocalTime? = null,
     val endTime: LocalTime? = null,
     val dueTime: LocalTime? = null,
     val isOverdue: Boolean = false,
+    val isLate: Boolean = false,
     val isRecurringOccurrence: Boolean = false,
     val repeatEnabled: Boolean = false,
     val recurrenceFrequency: RecurrenceFrequency = RecurrenceFrequency.NONE,
@@ -55,8 +57,27 @@ data class EditTaskUiState(
     val editScope: RecurringEditScope = RecurringEditScope.THIS_OCCURRENCE,
     val reminderEnabled: Boolean = false,
     val reminderLeadTime: ReminderLeadTime = ReminderLeadTime.NONE,
+    val hasUnsavedChanges: Boolean = false,
     val isSaving: Boolean = false,
     val completedActionToken: Long = 0L,
+)
+
+private data class InitialEditSnapshot(
+    val title: String,
+    val description: String,
+    val priority: EisenhowerPriority,
+    val dueDate: LocalDate,
+    val startTime: LocalTime?,
+    val endTime: LocalTime?,
+    val dueTime: LocalTime?,
+    val repeatEnabled: Boolean,
+    val recurrenceFrequency: RecurrenceFrequency,
+    val selectedWeekdays: Set<DayOfWeek>,
+    val dayOfMonth: Int,
+    val isLastDayOfMonth: Boolean,
+    val editScope: RecurringEditScope,
+    val reminderEnabled: Boolean,
+    val reminderLeadTime: ReminderLeadTime,
 )
 
 @HiltViewModel
@@ -76,9 +97,47 @@ class EditTaskViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(EditTaskUiState(occurrenceId = occurrenceId))
     val uiState: StateFlow<EditTaskUiState> = _uiState.asStateFlow()
+    private var initialSnapshot: InitialEditSnapshot? = null
 
     init {
         loadTask(occurrenceId)
+    }
+
+    private fun updateEditableState(transform: (EditTaskUiState) -> EditTaskUiState) {
+        _uiState.update { current ->
+            val updated = transform(current)
+            val snap = initialSnapshot
+            val dirty = if (snap == null) {
+                false
+            } else {
+                updated.title != snap.title ||
+                    updated.description != snap.description ||
+                    updated.priority != snap.priority ||
+                    updated.dueDate != snap.dueDate ||
+                    updated.startTime != snap.startTime ||
+                    updated.endTime != snap.endTime ||
+                    updated.dueTime != snap.dueTime ||
+                    updated.repeatEnabled != snap.repeatEnabled ||
+                    updated.recurrenceFrequency != snap.recurrenceFrequency ||
+                    updated.selectedWeekdays != snap.selectedWeekdays ||
+                    updated.dayOfMonth != snap.dayOfMonth ||
+                    updated.isLastDayOfMonth != snap.isLastDayOfMonth ||
+                    updated.editScope != snap.editScope ||
+                    updated.reminderEnabled != snap.reminderEnabled ||
+                    updated.reminderLeadTime != snap.reminderLeadTime
+            }
+            val blockError = if (updated.startTime != null && updated.endTime != null &&
+                updated.endTime.isBefore(updated.startTime)
+            ) {
+                "End time must be after or equal to start time"
+            } else {
+                null
+            }
+            updated.copy(
+                hasUnsavedChanges = dirty,
+                timeBlockError = blockError,
+            )
+        }
     }
 
     fun loadTask(id: String) {
@@ -97,35 +156,53 @@ class EditTaskViewModel @Inject constructor(
             val rem = details.reminder
             val nowZoned = timeProvider.nowZoned()
 
-            _uiState.update {
-                it.copy(
-                    occurrenceId = occ.id,
-                    isLoading = false,
-                    notFound = false,
-                    title = occ.title,
-                    description = occ.description,
-                    priority = occ.priority,
-                    dueDate = occ.dueDateLocal,
-                    startTime = occ.startTimeLocal,
-                    endTime = occ.endTimeLocal,
-                    dueTime = occ.dueTimeLocal,
-                    isOverdue = classificationEngine.isExpired(occ, nowZoned),
-                    isRecurringOccurrence = occ.seriesId != null,
-                    repeatEnabled = rule != null && rule.isEnabled,
-                    recurrenceFrequency = rule?.frequency ?: RecurrenceFrequency.NONE,
-                    selectedWeekdays = rule?.selectedWeekdays?.ifEmpty { setOf(occ.dueDateLocal.dayOfWeek) }
-                        ?: setOf(occ.dueDateLocal.dayOfWeek),
-                    dayOfMonth = rule?.dayOfMonth ?: occ.dueDateLocal.dayOfMonth,
-                    isLastDayOfMonth = rule?.isLastDayOfMonth ?: false,
-                    reminderEnabled = rem?.isEnabled == true && rem.leadTimeType != ReminderLeadTime.NONE,
-                    reminderLeadTime = rem?.leadTimeType ?: ReminderLeadTime.NONE,
-                )
-            }
+            val loadedState = EditTaskUiState(
+                occurrenceId = occ.id,
+                isLoading = false,
+                notFound = false,
+                title = occ.title,
+                description = occ.description,
+                priority = occ.priority,
+                dueDate = occ.dueDateLocal,
+                startTime = occ.startTimeLocal,
+                endTime = occ.endTimeLocal,
+                dueTime = occ.dueTimeLocal,
+                isOverdue = classificationEngine.isOverdueSchedule(occ.dueDateLocal, nowZoned) ||
+                    occ.status == com.daymark.app.domain.model.OccurrenceStatus.MISSED,
+                isLate = classificationEngine.isLate(occ, nowZoned),
+                isRecurringOccurrence = occ.seriesId != null,
+                repeatEnabled = rule != null && rule.isEnabled,
+                recurrenceFrequency = rule?.frequency ?: RecurrenceFrequency.NONE,
+                selectedWeekdays = rule?.selectedWeekdays?.ifEmpty { setOf(occ.dueDateLocal.dayOfWeek) }
+                    ?: setOf(occ.dueDateLocal.dayOfWeek),
+                dayOfMonth = rule?.dayOfMonth ?: occ.dueDateLocal.dayOfMonth,
+                isLastDayOfMonth = rule?.isLastDayOfMonth ?: false,
+                reminderEnabled = rem?.isEnabled == true && rem.leadTimeType != ReminderLeadTime.NONE,
+                reminderLeadTime = rem?.leadTimeType ?: ReminderLeadTime.NONE,
+            )
+            initialSnapshot = InitialEditSnapshot(
+                title = loadedState.title,
+                description = loadedState.description,
+                priority = loadedState.priority,
+                dueDate = loadedState.dueDate,
+                startTime = loadedState.startTime,
+                endTime = loadedState.endTime,
+                dueTime = loadedState.dueTime,
+                repeatEnabled = loadedState.repeatEnabled,
+                recurrenceFrequency = loadedState.recurrenceFrequency,
+                selectedWeekdays = loadedState.selectedWeekdays,
+                dayOfMonth = loadedState.dayOfMonth,
+                isLastDayOfMonth = loadedState.isLastDayOfMonth,
+                editScope = loadedState.editScope,
+                reminderEnabled = loadedState.reminderEnabled,
+                reminderLeadTime = loadedState.reminderLeadTime,
+            )
+            _uiState.value = loadedState
         }
     }
 
     fun updateTitle(value: String) {
-        _uiState.update {
+        updateEditableState {
             it.copy(
                 title = value,
                 titleError = if (value.isNotBlank()) null else it.titleError,
@@ -134,47 +211,52 @@ class EditTaskViewModel @Inject constructor(
     }
 
     fun updateDescription(value: String) {
-        _uiState.update { it.copy(description = value) }
+        updateEditableState { it.copy(description = value) }
     }
 
     fun selectPriority(priority: EisenhowerPriority) {
-        _uiState.update { it.copy(priority = priority) }
+        updateEditableState { it.copy(priority = priority) }
     }
 
     fun updateDueDate(date: LocalDate) {
-        _uiState.update { state ->
+        updateEditableState { state ->
+            val now = timeProvider.nowZoned()
             state.copy(
                 dueDate = date,
                 dayOfMonth = date.dayOfMonth,
-                isOverdue = isScheduleExpired(date, state.dueTime),
+                isOverdue = classificationEngine.isOverdueSchedule(date, now),
+                isLate = classificationEngine.isScheduleLate(date, state.endTime, state.dueTime, now),
             )
         }
     }
 
     fun updateStartTime(time: LocalTime?) {
-        _uiState.update { it.copy(startTime = time) }
+        updateEditableState { it.copy(startTime = time) }
     }
 
     fun updateEndTime(time: LocalTime?) {
-        _uiState.update { it.copy(endTime = time) }
-    }
-
-    fun updateDueTime(time: LocalTime?) {
-        _uiState.update { state ->
+        updateEditableState { state ->
+            val now = timeProvider.nowZoned()
             state.copy(
-                dueTime = time,
-                isOverdue = isScheduleExpired(state.dueDate, time),
+                endTime = time,
+                isLate = classificationEngine.isScheduleLate(state.dueDate, time, state.dueTime, now),
             )
         }
     }
 
-    private fun isScheduleExpired(dueDate: LocalDate, dueTime: LocalTime?): Boolean {
-        val now = timeProvider.nowZoned()
-        return classificationEngine.isScheduleExpired(dueDate, dueTime, now)
+    fun updateDueTime(time: LocalTime?) {
+        updateEditableState { state ->
+            val now = timeProvider.nowZoned()
+            state.copy(
+                dueTime = time,
+                isOverdue = classificationEngine.isOverdueSchedule(state.dueDate, now),
+                isLate = classificationEngine.isScheduleLate(state.dueDate, state.endTime, time, now),
+            )
+        }
     }
 
     fun setRepeatEnabled(enabled: Boolean) {
-        _uiState.update { state ->
+        updateEditableState { state ->
             val freq = if (!enabled) {
                 RecurrenceFrequency.NONE
             } else if (state.recurrenceFrequency == RecurrenceFrequency.NONE) {
@@ -187,7 +269,7 @@ class EditTaskViewModel @Inject constructor(
     }
 
     fun selectRecurrenceFrequency(frequency: RecurrenceFrequency) {
-        _uiState.update {
+        updateEditableState {
             it.copy(
                 recurrenceFrequency = frequency,
                 repeatEnabled = frequency != RecurrenceFrequency.NONE,
@@ -196,7 +278,7 @@ class EditTaskViewModel @Inject constructor(
     }
 
     fun toggleWeekday(dayOfWeek: DayOfWeek) {
-        _uiState.update { state ->
+        updateEditableState { state ->
             val updated = if (dayOfWeek in state.selectedWeekdays) {
                 if (state.selectedWeekdays.size > 1) state.selectedWeekdays - dayOfWeek else state.selectedWeekdays
             } else {
@@ -207,19 +289,19 @@ class EditTaskViewModel @Inject constructor(
     }
 
     fun selectDayOfMonth(day: Int) {
-        _uiState.update { it.copy(dayOfMonth = day.coerceIn(1, 31), isLastDayOfMonth = false) }
+        updateEditableState { it.copy(dayOfMonth = day.coerceIn(1, 31), isLastDayOfMonth = false) }
     }
 
     fun setLastDayOfMonth(enabled: Boolean) {
-        _uiState.update { it.copy(isLastDayOfMonth = enabled) }
+        updateEditableState { it.copy(isLastDayOfMonth = enabled) }
     }
 
     fun selectEditScope(scope: RecurringEditScope) {
-        _uiState.update { it.copy(editScope = scope) }
+        updateEditableState { it.copy(editScope = scope) }
     }
 
     fun setReminderEnabled(enabled: Boolean) {
-        _uiState.update {
+        updateEditableState {
             it.copy(
                 reminderEnabled = enabled,
                 reminderLeadTime = if (enabled && it.reminderLeadTime == ReminderLeadTime.NONE) {
@@ -234,7 +316,7 @@ class EditTaskViewModel @Inject constructor(
     }
 
     fun selectReminderLeadTime(leadTime: ReminderLeadTime) {
-        _uiState.update {
+        updateEditableState {
             it.copy(
                 reminderLeadTime = leadTime,
                 reminderEnabled = leadTime != ReminderLeadTime.NONE,
@@ -247,6 +329,9 @@ class EditTaskViewModel @Inject constructor(
         if (current.isSaving || current.notFound) return
         if (current.title.isBlank()) {
             _uiState.update { it.copy(titleError = "Task title is required") }
+            return
+        }
+        if (current.timeBlockError != null) {
             return
         }
 

@@ -10,6 +10,11 @@ object AlarmRequestCode {
         val positive = occurrenceId.hashCode() and 0x7FFFFFFF
         return if (positive <= 10) positive + 100 else positive
     }
+
+    fun retryForOccurrence(occurrenceId: String): Int {
+        val positive = ("retry|$occurrenceId").hashCode() and 0x7FFFFFFF
+        return if (positive <= 10) positive + 200 else positive
+    }
 }
 
 data class PermissionStatusSnapshot(
@@ -21,7 +26,29 @@ data class PermissionStatusSnapshot(
     val channelImportanceSufficient: Boolean = true,
     val deviceRingerNormal: Boolean = true,
     val dndActive: Boolean = false,
+    val appNotificationsEnabled: Boolean = true,
+    val reminderChannelExists: Boolean = true,
+    val reminderChannelImportance: Int = 4,
+    val reminderChannelVibrationEnabled: Boolean = true,
+    val summaryChannelExists: Boolean = true,
+    val summaryChannelSoundEnabled: Boolean = true,
+    val summaryChannelImportance: Int = 3,
+    val summaryChannelVibrationEnabled: Boolean = true,
+    val exactAlarmApplicable: Boolean = true,
+    val runtimeNotificationPermissionRequired: Boolean = true,
 )
+
+sealed interface NotificationPostResult {
+    val isPosted: Boolean
+        get() = this is Posted
+
+    data object Posted : NotificationPostResult
+    data object BlockedRuntimePermission : NotificationPostResult
+    data object BlockedAppNotificationsDisabled : NotificationPostResult
+    data class BlockedChannelDisabled(val channelId: String) : NotificationPostResult
+    data class BlockedChannelConfiguration(val channelId: String, val reason: String) : NotificationPostResult
+    data class SecurityOrPlatformFailure(val reason: String? = null) : NotificationPostResult
+}
 
 enum class AlarmScheduleOutcome {
     EXACT_SCHEDULED,
@@ -54,6 +81,13 @@ interface ReminderPlatformScheduler {
         alarmRequestCode: Int,
     )
 
+    fun scheduleOccurrenceRetryAlarm(
+        occurrenceId: String,
+        triggerAtEpochMs: Long,
+    ): AlarmDispatchResult = AlarmDispatchResult(AlarmScheduleOutcome.EXPIRED_OR_INELIGIBLE, null)
+
+    fun cancelOccurrenceRetryAlarm(occurrenceId: String) {}
+
     fun scheduleOverdueSummaryAlarm(triggerAtEpochMs: Long): AlarmScheduleOutcome
 
     fun cancelOverdueSummaryAlarm()
@@ -65,7 +99,7 @@ interface TaskNotificationPresenter {
         alarmRequestCode: Int,
         soundAndVibration: Boolean,
         showQuickComplete: Boolean,
-    ): Boolean
+    ): NotificationPostResult
 
     fun dismissTaskReminderNotification(
         occurrenceId: String,
@@ -76,7 +110,16 @@ interface TaskNotificationPresenter {
         overdueCount: Int,
         overdueTitles: List<String>,
         soundAndVibration: Boolean,
-    ): Boolean
+    ): NotificationPostResult
+
+    fun postTestNotification(
+        soundAndVibration: Boolean = true,
+    ): NotificationPostResult = NotificationPostResult.Posted
+
+    fun isTaskReminderNotificationActive(
+        occurrenceId: String,
+        alarmRequestCode: Int,
+    ): Boolean = false
 }
 
 enum class HapticSignal {

@@ -97,15 +97,17 @@ fun DaymarkTimePickerDialog(
     onClear: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
-    val timePickerState = rememberTimePickerState(
-        initialHour = initialTime.hour,
-        initialMinute = initialTime.minute,
-        is24Hour = true,
-    )
+    val timePickerState = androidx.compose.runtime.key(title, initialTime) {
+        rememberTimePickerState(
+            initialHour = initialTime.hour,
+            initialMinute = initialTime.minute,
+            is24Hour = true,
+        )
+    }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(title) {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
     }
@@ -144,7 +146,6 @@ fun DaymarkTimePickerDialog(
                     TextButton(
                         onClick = {
                             onTimeSelected(LocalTime.of(timePickerState.hour, timePickerState.minute))
-                            onDismiss()
                         },
                     ) {
                         Text("OK")

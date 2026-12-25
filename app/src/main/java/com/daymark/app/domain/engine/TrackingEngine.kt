@@ -161,8 +161,62 @@ class TrackingEngine @Inject constructor(
     }
 
     /**
-     * Identifies non-archived [OccurrenceStatus.PENDING] occurrences whose deadline has passed
-     * as of [nowZoned]. Archived pending tasks never transition while remaining archived.
+     * Identifies active occurrences prematurely marked [OccurrenceStatus.MISSED] on their same local
+     * calendar day by pre-v2.5.1 logic and safely restores them to [OccurrenceStatus.PENDING]
+     * only when supporting [TaskEventType.MARKED_MISSED] evidence matches [TaskOccurrence.dueDateLocal].
+     * Preserves all historical [TaskEvent] records and [TaskOccurrence.wasEverOverdue].
+     */
+    fun detectPrematureSameDayMissed(
+        occurrences: List<TaskOccurrence>,
+        existingEvents: List<TaskEvent>,
+        nowZoned: ZonedDateTime = timeProvider.nowZoned(),
+        nowEpochMs: Long = timeProvider.nowInstantEpochMs(),
+        idGenerator: () -> String = { UUID.randomUUID().toString() },
+    ): List<Pair<TaskOccurrence, TaskEvent>> {
+        if (occurrences.isEmpty()) return emptyList()
+        val today = nowZoned.toLocalDate()
+        val eventsByOccurrence = existingEvents.groupBy { it.occurrenceId }
+        return occurrences.mapNotNull { occ ->
+            if (occ.isArchived || occ.status != OccurrenceStatus.MISSED) return@mapNotNull null
+            if (occ.dueDateLocal != today) return@mapNotNull null
+
+            val occEvents = eventsByOccurrence[occ.id].orEmpty()
+            val missedEvents = occEvents.filter { it.eventType == TaskEventType.MARKED_MISSED }
+            if (missedEvents.isEmpty()) return@mapNotNull null
+
+            val maxMissedEpoch = missedEvents.maxOf { it.occurredAtEpochMs }
+            val latestMissedCandidates = missedEvents.filter { it.occurredAtEpochMs == maxMissedEpoch }
+            if (latestMissedCandidates.size != 1) return@mapNotNull null
+            val latestMissed = latestMissedCandidates.single()
+
+            if (latestMissed.localDateKey != occ.dueDateLocal) return@mapNotNull null
+            val hasDisqualifyingMutation = occEvents.any {
+                it.occurredAtEpochMs >= latestMissed.occurredAtEpochMs &&
+                    it.eventType in HEALING_DISQUALIFYING_EVENTS
+            }
+            if (hasDisqualifyingMutation) return@mapNotNull null
+
+            val restored = occ.copy(
+                status = OccurrenceStatus.PENDING,
+                updatedAtEpochMs = nowEpochMs,
+            )
+            val event = TaskEvent(
+                id = idGenerator(),
+                occurrenceId = occ.id,
+                seriesId = occ.seriesId,
+                eventType = TaskEventType.RESTORED,
+                previousStateJson = "${OccurrenceStatus.MISSED.name}|PREMATURE_SAME_DAY",
+                newStateJson = OccurrenceStatus.PENDING.name,
+                localDateKey = today,
+                occurredAtEpochMs = nowEpochMs,
+            )
+            restored to event
+        }
+    }
+
+    /**
+     * Identifies non-archived [OccurrenceStatus.PENDING] occurrences whose local calendar date has
+     * ended as of [nowZoned]. Same-day Late tasks remain PENDING until local midnight rollover.
      */
     fun detectNewlyMissedOccurrences(
         occurrences: List<TaskOccurrence>,
@@ -179,7 +233,7 @@ class TrackingEngine @Inject constructor(
 
         for (occ in occurrences) {
             if (occ.isArchived || occ.status != OccurrenceStatus.PENDING) continue
-            if (!classificationEngine.isExpired(occ, nowZoned)) continue
+            if (!classificationEngine.isOverdueSchedule(occ.dueDateLocal, nowZoned)) continue
 
             val transition = createMissedTransitionIfUnrecorded(
                 occurrence = occ,
@@ -208,7 +262,8 @@ class TrackingEngine @Inject constructor(
     ): OccurrenceStatus? {
         if (!occurrence.isArchived) {
             return when {
-                occurrence.status == OccurrenceStatus.PENDING && classificationEngine.isExpired(occurrence, nowZoned) ->
+                occurrence.status == OccurrenceStatus.PENDING &&
+                    classificationEngine.isOverdueSchedule(occurrence.dueDateLocal, nowZoned) ->
                     OccurrenceStatus.MISSED
                 else -> occurrence.status
             }
@@ -221,7 +276,7 @@ class TrackingEngine @Inject constructor(
             OccurrenceStatus.PENDING -> {
                 val archiveEpoch = occurrence.archivedAtEpochMs ?: return null
                 val archiveZoned = Instant.ofEpochMilli(archiveEpoch).atZone(nowZoned.zone)
-                if (classificationEngine.isExpired(occurrence, archiveZoned)) {
+                if (classificationEngine.isOverdueSchedule(occurrence.dueDateLocal, archiveZoned)) {
                     OccurrenceStatus.MISSED
                 } else {
                     null
@@ -367,5 +422,13 @@ class TrackingEngine @Inject constructor(
 
     companion object {
         private const val ALL_DAY_WINDOW_SUFFIX = "ALL_DAY"
+        private val HEALING_DISQUALIFYING_EVENTS = setOf(
+            TaskEventType.EDITED,
+            TaskEventType.RESCHEDULED,
+            TaskEventType.RESTORED,
+            TaskEventType.COMPLETED_ON_TIME,
+            TaskEventType.COMPLETED_LATE,
+            TaskEventType.UNDONE,
+        )
     }
 }

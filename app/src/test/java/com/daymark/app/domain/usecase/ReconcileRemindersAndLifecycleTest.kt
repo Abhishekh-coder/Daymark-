@@ -350,6 +350,7 @@ class ReconcileRemindersAndLifecycleTest {
             preferencesRepository = prefsRepository,
             reminderRepository = reminderRepository,
             platformScheduler = fakeScheduler,
+            notificationPresenter = fakePresenter,
             reconcileRemindersUseCase = reconcileReminders,
             hapticController = fakeHaptics,
         )
