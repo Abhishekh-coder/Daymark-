@@ -1,6 +1,20 @@
 package com.daymark.app.presentation.screens.addtask
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -28,7 +42,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
@@ -43,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +83,11 @@ import com.daymark.app.presentation.components.EisenhowerPrioritySelector
 import com.daymark.app.presentation.components.LocalReminderConfigurationContent
 import com.daymark.app.presentation.components.PriorityBadge
 import com.daymark.app.presentation.components.RecurrenceConfigurationContent
+import com.daymark.app.presentation.motion.DaymarkExpandableSection
+import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPressFeedback
+import kotlinx.coroutines.delay
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
 import com.daymark.app.presentation.theme.rememberDaymarkLayoutSpec
@@ -86,6 +105,7 @@ fun AddTaskModeToggle(
     onSelectMode: (AddTaskMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -100,17 +120,32 @@ fun AddTaskModeToggle(
             AddTaskMode.entries.forEach { mode ->
                 val isSelected = mode == selectedMode
                 val interaction = remember { MutableInteractionSource() }
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) {
+                val pillColor by animateColorAsState(
+                    targetValue = if (isSelected) {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     } else {
                         androidx.compose.ui.graphics.Color.Transparent
                     },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "addModePillColor_${mode.name}",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "addModeLabelColor_${mode.name}",
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = pillColor,
                     shadowElevation = if (isSelected) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
                         .clip(CircleShape)
+                        .daymarkPressFeedback(interaction, pressedScale = DaymarkMotionTokens.BUTTON_PRESS_SCALE)
                         .semantics { selected = isSelected }
                         .clickable(
                             interactionSource = interaction,
@@ -120,11 +155,7 @@ fun AddTaskModeToggle(
                     Text(
                         text = mode.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = labelColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -142,13 +173,19 @@ fun BulkAddStageIndicator(
     onStageClick: (BulkAddStage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = (currentStage.index + 1) / BulkAddStage.entries.size.toFloat()
+    val reducedMotion = LocalReducedMotion.current
+    val targetProgress = (currentStage.index + 1) / BulkAddStage.entries.size.toFloat()
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
+        label = "bulkStageProgress",
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         LinearProgressIndicator(
-            progress = { progress },
+            progress = { animatedProgress },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -362,24 +399,81 @@ private fun BulkEnterTasksStage(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (validCount > MAX_BULK_TASKS) {
+                val reducedMotion = LocalReducedMotion.current
+                val pillContainerColor by animateColorAsState(
+                    targetValue = if (validCount > MAX_BULK_TASKS) {
                         MaterialTheme.colorScheme.errorContainer
+                    } else if (validCount > 0) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
                     },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkCountPillColor",
+                )
+                val pillTextColor by animateColorAsState(
+                    targetValue = when {
+                        validCount > MAX_BULK_TASKS -> MaterialTheme.colorScheme.error
+                        validCount > 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkCountTextColor",
+                )
+                val pillPulse = remember { Animatable(1f) }
+                LaunchedEffect(validCount, reducedMotion) {
+                    if (!reducedMotion && validCount > 0) {
+                        pillPulse.snapTo(1.06f)
+                        pillPulse.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.65f,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    } else {
+                        pillPulse.snapTo(1f)
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = pillContainerColor,
+                    modifier = Modifier.graphicsLayer {
+                        val s = pillPulse.value
+                        scaleX = s
+                        scaleY = s
+                    },
                 ) {
-                    Text(
-                        text = "$validCount / $MAX_BULK_TASKS tasks",
-                        style = DaymarkMonoTextStyle,
-                        color = when {
-                            validCount > MAX_BULK_TASKS -> MaterialTheme.colorScheme.error
-                            validCount > 0 -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                    Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AnimatedContent(
+                            targetState = validCount,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (slideInVertically(DaymarkMotionTokens.specMicro(false)) { -it / 2 } +
+                                        fadeIn(DaymarkMotionTokens.specMicro(false))) togetherWith
+                                        (slideOutVertically(DaymarkMotionTokens.specMicro(false)) { it / 2 } +
+                                            fadeOut(DaymarkMotionTokens.specMicro(false)))
+                                }
+                            },
+                            label = "bulkCountTicker",
+                        ) { count ->
+                            Text(
+                                text = "$count",
+                                style = DaymarkMonoTextStyle,
+                                color = pillTextColor,
+                            )
+                        }
+                        Text(
+                            text = " / $MAX_BULK_TASKS tasks",
+                            style = DaymarkMonoTextStyle,
+                            color = pillTextColor,
+                        )
+                    }
                 }
                 if (rawInput.isNotEmpty()) {
                     TextButton(onClick = { onRawInputChange("") }) {
@@ -633,6 +727,8 @@ private fun BulkReviewStage(
     modifier: Modifier = Modifier,
 ) {
     val layoutSpec = rememberDaymarkLayoutSpec()
+    val reducedMotion = LocalReducedMotion.current
+    val hasAnyExpanded = state.items.any { it.isExpanded }
     var datePickerItemId by remember { mutableStateOf<String?>(null) }
     var timePickerItemId by remember { mutableStateOf<String?>(null) }
 
@@ -723,189 +819,267 @@ private fun BulkReviewStage(
                 val effectiveReminder = item.reminderLeadTimeOverride
                     ?: if (state.sharedReminderEnabled) state.sharedReminderLeadTime else ReminderLeadTime.NONE
 
-                DaymarkSectionCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                val entranceProgress = remember(item.id, reducedMotion) {
+                    Animatable(if (reducedMotion) 1f else 0f)
+                }
+                LaunchedEffect(item.id, reducedMotion) {
+                    if (!reducedMotion && entranceProgress.value < 1f) {
+                        delay((idx.coerceAtMost(6) * 35).toLong())
+                        entranceProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = DaymarkMotionTokens.specEnter(false, DaymarkMotionTokens.DURATION_STANDARD),
+                        )
+                    } else if (reducedMotion) {
+                        entranceProgress.snapTo(1f)
+                    }
+                }
+                val stackScale by animateFloatAsState(
+                    targetValue = if (!reducedMotion && hasAnyExpanded && !item.isExpanded) 0.985f else 1f,
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkStackScale_${item.id}",
+                )
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (item.isExpanded) 180f else 0f,
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkChevron_${item.id}",
+                )
+                val overridePillBg by animateColorAsState(
+                    targetValue = if (item.hasAnyOverride) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkOverrideBg_${item.id}",
+                )
+                val overridePillText by animateColorAsState(
+                    targetValue = if (item.hasAnyOverride) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                    label = "bulkOverrideText_${item.id}",
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                            placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                            fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                        )
+                        .graphicsLayer {
+                            val enter = entranceProgress.value
+                            val enterScale = 0.96f + 0.04f * enter
+                            val combinedScale = enterScale * stackScale
+                            alpha = enter
+                            translationY = (1f - enter) * 14.dp.toPx()
+                            scaleX = combinedScale
+                            scaleY = combinedScale
+                        },
+                ) {
+                    DaymarkSectionCard {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Task ${idx + 1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = overridePillBg,
+                                ) {
+                                    AnimatedContent(
+                                        targetState = item.hasAnyOverride,
+                                        transitionSpec = {
+                                            if (reducedMotion) {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            } else {
+                                                fadeIn(DaymarkMotionTokens.specMicro(false)) togetherWith
+                                                    fadeOut(DaymarkMotionTokens.specMicro(false))
+                                            }
+                                        },
+                                        label = "bulkOverrideLabel_${item.id}",
+                                    ) { hasOverride ->
+                                        Text(
+                                            text = if (hasOverride) "Override" else "Default",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = overridePillText,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val expandInteraction = remember { MutableInteractionSource() }
+                                val removeInteraction = remember { MutableInteractionSource() }
+                                IconButton(
+                                    onClick = { onToggleExpanded(item.id) },
+                                    interactionSource = expandInteraction,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .daymarkPressFeedback(expandInteraction, pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ExpandMore,
+                                        contentDescription = if (item.isExpanded) "Hide overrides" else "Edit overrides",
+                                        modifier = Modifier.graphicsLayer {
+                                            rotationZ = chevronRotation
+                                        },
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemove(item.id) },
+                                    interactionSource = removeInteraction,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .daymarkPressFeedback(removeInteraction, pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "Remove ${item.title}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+
+                        DaymarkTextField(
+                            value = item.title,
+                            onValueChange = { onEditTitle(item.id, it) },
+                            label = "Title",
+                            placeholder = "Task title",
+                        )
+                        DaymarkTextField(
+                            value = item.description,
+                            onValueChange = { onEditDescription(item.id, it) },
+                            label = "Description (optional)",
+                            placeholder = "Optional details",
+                        )
+
+                        // Compact effective summary badges
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (effectivePriority != null) {
+                                PriorityBadge(priority = effectivePriority)
+                            }
                             Text(
-                                text = "Task ${idx + 1}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = if (item.hasAnyOverride) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                text = buildString {
+                                    append(effectiveDate?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "No date")
+                                    append(" · ")
+                                    append(effectiveTime?.format(BulkTimeFormat) ?: "All-day")
+                                    append(" · ")
+                                    append(effectiveRecurrenceLabel)
+                                    if (effectiveReminder != ReminderLeadTime.NONE) {
+                                        append(" · Reminder")
+                                    }
                                 },
-                            ) {
-                                Text(
-                                    text = if (item.hasAnyOverride) "Override" else "Default",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (item.hasAnyOverride) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { onToggleExpanded(item.id) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (item.isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                    contentDescription = if (item.isExpanded) "Hide overrides" else "Edit overrides",
-                                )
-                            }
-                            IconButton(
-                                onClick = { onRemove(item.id) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = "Remove ${item.title}",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-
-                    DaymarkTextField(
-                        value = item.title,
-                        onValueChange = { onEditTitle(item.id, it) },
-                        label = "Title",
-                        placeholder = "Task title",
-                    )
-                    DaymarkTextField(
-                        value = item.description,
-                        onValueChange = { onEditDescription(item.id, it) },
-                        label = "Description (optional)",
-                        placeholder = "Optional details",
-                    )
-
-                    // Compact effective summary badges
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (effectivePriority != null) {
-                            PriorityBadge(priority = effectivePriority)
-                        }
-                        Text(
-                            text = buildString {
-                                append(effectiveDate?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "No date")
-                                append(" · ")
-                                append(effectiveTime?.format(BulkTimeFormat) ?: "All-day")
-                                append(" · ")
-                                append(effectiveRecurrenceLabel)
-                                if (effectiveReminder != ReminderLeadTime.NONE) {
-                                    append(" · Reminder")
-                                }
-                            },
-                            style = DaymarkMonoTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    if (item.validationError != null) {
-                        Text(
-                            text = item.validationError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-
-                    AnimatedVisibility(visible = item.isExpanded) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                            Text(
-                                text = "Per-task overrides (optional)",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = DaymarkMonoTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            EisenhowerPrioritySelector(
-                                selectedPriority = effectivePriority,
-                                onPrioritySelected = { onSetPriorityOverride(item.id, it) },
+                        }
+
+                        if (item.validationError != null) {
+                            Text(
+                                text = item.validationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { datePickerItemId = item.id },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = item.dueDateOverride?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "Date",
-                                        maxLines = 1,
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = { timePickerItemId = item.id },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = when {
-                                            item.forceAllDayOverride -> "All-day"
-                                            item.dueTimeOverride != null -> item.dueTimeOverride.format(BulkTimeFormat)
-                                            else -> "Time"
-                                        },
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            RecurrenceConfigurationContent(
-                                repeatEnabled = effectiveFreq != RecurrenceFrequency.NONE,
-                                frequency = effectiveFreq,
-                                selectedWeekdays = effectiveWeekdays,
-                                dayOfMonth = effectiveDayOfMonth,
-                                isLastDayOfMonth = effectiveLastDay,
-                                onRepeatToggle = { enabled ->
-                                    onSetRecurrenceOverride(
-                                        item.id,
-                                        if (enabled) RecurrenceFrequency.DAILY else RecurrenceFrequency.NONE,
-                                    )
-                                },
-                                onSelectFrequency = { onSetRecurrenceOverride(item.id, it) },
-                                onToggleWeekday = { onToggleWeekdayOverride(item.id, it) },
-                                onSelectDayOfMonth = { onSetDayOfMonthOverride(item.id, it) },
-                                onLastDayOfMonthToggle = { onSetLastDayOverride(item.id, it) },
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                        }
+
+                        DaymarkExpandableSection(expanded = item.isExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                listOf(
-                                    ReminderLeadTime.NONE to "Off",
-                                    ReminderLeadTime.FIFTEEN_MINUTES to "15m",
-                                    ReminderLeadTime.ONE_HOUR to "1h",
-                                ).forEach { (lead, label) ->
-                                    DaymarkSelectableChip(
-                                        label = label,
-                                        selected = effectiveReminder == lead,
-                                        onClick = { onSetReminderOverride(item.id, lead) },
-                                    )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                Text(
+                                    text = "Per-task overrides (optional)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                EisenhowerPrioritySelector(
+                                    selectedPriority = effectivePriority,
+                                    onPrioritySelected = { onSetPriorityOverride(item.id, it) },
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { datePickerItemId = item.id },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = item.dueDateOverride?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "Date",
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { timePickerItemId = item.id },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                item.forceAllDayOverride -> "All-day"
+                                                item.dueTimeOverride != null -> item.dueTimeOverride.format(BulkTimeFormat)
+                                                else -> "Time"
+                                            },
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
-                            }
-                            if (item.hasAnyOverride) {
-                                TextButton(onClick = { onClearOverrides(item.id) }) {
-                                    Text("Reset to shared defaults")
+                                RecurrenceConfigurationContent(
+                                    repeatEnabled = effectiveFreq != RecurrenceFrequency.NONE,
+                                    frequency = effectiveFreq,
+                                    selectedWeekdays = effectiveWeekdays,
+                                    dayOfMonth = effectiveDayOfMonth,
+                                    isLastDayOfMonth = effectiveLastDay,
+                                    onRepeatToggle = { enabled ->
+                                        onSetRecurrenceOverride(
+                                            item.id,
+                                            if (enabled) RecurrenceFrequency.DAILY else RecurrenceFrequency.NONE,
+                                        )
+                                    },
+                                    onSelectFrequency = { onSetRecurrenceOverride(item.id, it) },
+                                    onToggleWeekday = { onToggleWeekdayOverride(item.id, it) },
+                                    onSelectDayOfMonth = { onSetDayOfMonthOverride(item.id, it) },
+                                    onLastDayOfMonthToggle = { onSetLastDayOverride(item.id, it) },
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(
+                                        ReminderLeadTime.NONE to "Off",
+                                        ReminderLeadTime.FIFTEEN_MINUTES to "15m",
+                                        ReminderLeadTime.ONE_HOUR to "1h",
+                                    ).forEach { (lead, label) ->
+                                        DaymarkSelectableChip(
+                                            label = label,
+                                            selected = effectiveReminder == lead,
+                                            onClick = { onSetReminderOverride(item.id, lead) },
+                                        )
+                                    }
+                                }
+                                if (item.hasAnyOverride) {
+                                    TextButton(onClick = { onClearOverrides(item.id) }) {
+                                        Text("Reset to shared defaults")
+                                    }
                                 }
                             }
                         }

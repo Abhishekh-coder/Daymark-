@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.daymark.app.domain.model.RecurringDeleteScope
 import com.daymark.app.domain.model.TaskItem
 import com.daymark.app.presentation.motion.DaymarkAnimatedModalHost
+import com.daymark.app.presentation.motion.DaymarkHoldToConfirmButton
 import com.daymark.app.presentation.motion.DaymarkModalScaffold
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
@@ -425,15 +426,12 @@ fun <T> DeleteConfirmModalHost(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { onConfirm(active) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(confirmLabel)
-                }
+                DaymarkHoldToConfirmButton(
+                    text = confirmLabel,
+                    onConfirm = { onConfirm(active) },
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                )
             },
         )
     }

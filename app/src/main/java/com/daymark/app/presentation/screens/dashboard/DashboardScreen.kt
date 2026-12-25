@@ -3,9 +3,12 @@ package com.daymark.app.presentation.screens.dashboard
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -65,8 +69,10 @@ import com.daymark.app.presentation.components.RescheduleTaskModalHost
 import com.daymark.app.presentation.components.TaskActionsModalHost
 import com.daymark.app.presentation.components.TaskDetailModalHost
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.DaymarkSkeletonBlock
 import com.daymark.app.presentation.motion.DaymarkStaggeredEntrance
 import com.daymark.app.presentation.motion.LocalReducedMotion
+import com.daymark.app.presentation.motion.daymarkElasticOverscroll
 import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
@@ -116,6 +122,7 @@ fun DashboardScreen(
     }
     val onCardClick = remember { { taskId: String -> detailTaskId = taskId } }
     val onMenuClick = remember { { taskId: String -> actionsTaskId = taskId } }
+    val onArchiveTask = remember(viewModel) { { taskId: String -> viewModel.archiveTask(taskId) } }
 
     LaunchedEffect(state.lastCompletedTaskId, state.lastCompletedTaskTitle) {
         val completedId = state.lastCompletedTaskId
@@ -154,21 +161,73 @@ fun DashboardScreen(
             )
 
             val layoutSpec = rememberDaymarkLayoutSpec()
+            val isInitialLoading = state.dateLabel.isBlank()
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = layoutSpec.maxContentWidth)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        horizontal = layoutSpec.horizontalGutter,
-                        vertical = DaymarkSpacing.GutterMd,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
-                ) {
+                AnimatedContent(
+                    targetState = isInitialLoading,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(DaymarkMotionTokens.specStandard(false)) togetherWith
+                                fadeOut(DaymarkMotionTokens.specSmall(false))
+                        }
+                    },
+                    label = "dashboardLoadingTransition",
+                ) { loading ->
+                    if (loading) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = layoutSpec.maxContentWidth)
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = layoutSpec.horizontalGutter,
+                                    vertical = DaymarkSpacing.GutterMd,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs)) {
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier.size(width = 76.dp, height = 32.dp),
+                                    shape = CircleShape,
+                                )
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier.size(width = 96.dp, height = 32.dp),
+                                    shape = CircleShape,
+                                )
+                            }
+                            DaymarkSkeletonBlock(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(156.dp),
+                                shape = RoundedCornerShape(24.dp),
+                            )
+                            repeat(3) {
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(74.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = layoutSpec.maxContentWidth)
+                                .fillMaxWidth()
+                                .daymarkElasticOverscroll(),
+                            contentPadding = PaddingValues(
+                                horizontal = layoutSpec.horizontalGutter,
+                                vertical = DaymarkSpacing.GutterMd,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                        ) {
                 // Today / Upcoming Filter Row (No Add Task button on dashboard)
                 item(key = "filter-row", contentType = "filter_row") {
                     DaymarkStaggeredEntrance(visible = entranceVisible, delayMillis = 0) {
@@ -236,7 +295,15 @@ fun DashboardScreen(
                     // Empty state strictly WITHOUT an Add Task CTA button
                     item(key = "empty-dashboard", contentType = "empty_dashboard") {
                         DaymarkStaggeredEntrance(visible = entranceVisible, delayMillis = 85) {
-                            DashboardEmptyStateCard()
+                            EmptyStateMotionReveal(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                ),
+                            ) {
+                                DashboardEmptyStateCard()
+                            }
                         }
                     }
                 } else {
@@ -255,7 +322,15 @@ fun DashboardScreen(
                     }
                     if (state.overdueTaskCards.isEmpty()) {
                         item(key = "empty-overdue", contentType = "empty_section") {
-                            EmptySectionPlaceholder("No overdue tasks")
+                            EmptyStateMotionReveal(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                ),
+                            ) {
+                                EmptySectionPlaceholder("No overdue tasks")
+                            }
                         }
                     } else {
                         items(
@@ -269,6 +344,8 @@ fun DashboardScreen(
                                 onToggleComplete = onToggleComplete,
                                 onCardClick = onCardClick,
                                 onMenuClick = onMenuClick,
+                                onSwipeComplete = onToggleComplete,
+                                onSwipeArchive = onArchiveTask,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                                     placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
@@ -293,7 +370,15 @@ fun DashboardScreen(
                     }
                     if (state.todayTaskCards.isEmpty()) {
                         item(key = "empty-today", contentType = "empty_section") {
-                            EmptySectionPlaceholder("All today's tasks are done")
+                            EmptyStateMotionReveal(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                ),
+                            ) {
+                                EmptySectionPlaceholder("All today's tasks are done")
+                            }
                         }
                     } else {
                         items(
@@ -307,6 +392,8 @@ fun DashboardScreen(
                                 onToggleComplete = onToggleComplete,
                                 onCardClick = onCardClick,
                                 onMenuClick = onMenuClick,
+                                onSwipeComplete = onToggleComplete,
+                                onSwipeArchive = onArchiveTask,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
                                     placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
@@ -331,7 +418,15 @@ fun DashboardScreen(
                     }
                     if (state.completedTaskCards.isEmpty()) {
                         item(key = "empty-completed", contentType = "empty_section") {
-                            EmptySectionPlaceholder("No completed tasks yet")
+                            EmptyStateMotionReveal(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                ),
+                            ) {
+                                EmptySectionPlaceholder("No completed tasks yet")
+                            }
                         }
                     } else {
                         items(
@@ -353,6 +448,8 @@ fun DashboardScreen(
                     }
                 }
             }
+                    }
+                }
             }
         }
     }
@@ -501,4 +598,36 @@ private fun EmptySectionPlaceholder(message: String) {
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 6.dp),
     )
+}
+
+@Composable
+private fun EmptyStateMotionReveal(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val initialOffsetPx = with(density) { 12.dp.toPx() }
+    val progress = remember(reducedMotion) { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(1f)
+        } else {
+            progress.animateTo(1f, DaymarkMotionTokens.springSubtleFloat(false))
+        }
+    }
+
+    val p = progress.value
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = p.coerceIn(0f, 1f)
+            val s = 0.95f + 0.05f * p
+            scaleX = s
+            scaleY = s
+            translationY = initialOffsetPx * (1f - p)
+        },
+    ) {
+        content()
+    }
 }

@@ -5,11 +5,20 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -501,22 +510,69 @@ private fun StackedStageIndicator(
     val reducedMotion = LocalReducedMotion.current
     val stageProgress by animateFloatAsState(
         targetValue = (currentStage.index + 1) / AddTaskStage.entries.size.toFloat(),
-        animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        },
         label = "addTaskStageProgress",
     )
+    val pulseAlpha = if (!reducedMotion && stageProgress > 0.02f && stageProgress < 0.99f) {
+        val infiniteTransition = rememberInfiniteTransition(label = "stageProgressPulse")
+        val alpha by infiniteTransition.animateFloat(
+            initialValue = 0.15f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = DaymarkMotionTokens.EaseStandard),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "stageProgressPulseAlpha",
+        )
+        alpha
+    } else {
+        0f
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        LinearProgressIndicator(
-            progress = { stageProgress },
+        val pulseColor = MaterialTheme.colorScheme.onPrimary
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(CircleShape),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        )
+        ) {
+            LinearProgressIndicator(
+                progress = { stageProgress },
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
+            if (pulseAlpha > 0f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val edgeX = stageProgress.coerceIn(0f, 1f) * size.width
+                    val glowWidth = 18.dp.toPx().coerceAtMost(edgeX)
+                    if (glowWidth > 1f) {
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    androidx.compose.ui.graphics.Color.Transparent,
+                                    pulseColor.copy(alpha = pulseAlpha),
+                                ),
+                                startX = edgeX - glowWidth,
+                                endX = edgeX,
+                            ),
+                            topLeft = androidx.compose.ui.geometry.Offset(edgeX - glowWidth, 0f),
+                            size = androidx.compose.ui.geometry.Size(glowWidth, size.height),
+                        )
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

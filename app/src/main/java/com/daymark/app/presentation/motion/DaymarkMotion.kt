@@ -14,10 +14,15 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -29,7 +34,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -37,16 +46,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import com.daymark.app.presentation.theme.DaymarkSemanticColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,22 +69,47 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Daymark "Quiet Motion" centralized specification.
@@ -609,6 +648,10 @@ fun rememberAnimatedColorScheme(
     val onSecondary by animateColorAsState(target.onSecondary, spec, label = "themeOnSecondary")
     val secondaryContainer by animateColorAsState(target.secondaryContainer, spec, label = "themeSecondaryContainer")
     val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec, label = "themeOnSecondaryContainer")
+    val tertiary by animateColorAsState(target.tertiary, spec, label = "themeTertiary")
+    val onTertiary by animateColorAsState(target.onTertiary, spec, label = "themeOnTertiary")
+    val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec, label = "themeTertiaryContainer")
+    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec, label = "themeOnTertiaryContainer")
     val error by animateColorAsState(target.error, spec, label = "themeError")
     val onError by animateColorAsState(target.onError, spec, label = "themeOnError")
     val errorContainer by animateColorAsState(target.errorContainer, spec, label = "themeErrorContainer")
@@ -617,6 +660,7 @@ fun rememberAnimatedColorScheme(
     val onBackground by animateColorAsState(target.onBackground, spec, label = "themeOnBackground")
     val surface by animateColorAsState(target.surface, spec, label = "themeSurface")
     val onSurface by animateColorAsState(target.onSurface, spec, label = "themeOnSurface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "themeSurfaceVariant")
     val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, spec, label = "themeOnSurfaceVariant")
     val surfaceContainerLowest by animateColorAsState(target.surfaceContainerLowest, spec, label = "themeContainerLowest")
     val surfaceContainerLow by animateColorAsState(target.surfaceContainerLow, spec, label = "themeContainerLow")
@@ -625,6 +669,9 @@ fun rememberAnimatedColorScheme(
     val surfaceContainerHighest by animateColorAsState(target.surfaceContainerHighest, spec, label = "themeContainerHighest")
     val outline by animateColorAsState(target.outline, spec, label = "themeOutline")
     val outlineVariant by animateColorAsState(target.outlineVariant, spec, label = "themeOutlineVariant")
+    val inverseSurface by animateColorAsState(target.inverseSurface, spec, label = "themeInverseSurface")
+    val inverseOnSurface by animateColorAsState(target.inverseOnSurface, spec, label = "themeInverseOnSurface")
+    val inversePrimary by animateColorAsState(target.inversePrimary, spec, label = "themeInversePrimary")
 
     return target.copy(
         primary = primary,
@@ -635,6 +682,10 @@ fun rememberAnimatedColorScheme(
         onSecondary = onSecondary,
         secondaryContainer = secondaryContainer,
         onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        onTertiary = onTertiary,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
         error = error,
         onError = onError,
         errorContainer = errorContainer,
@@ -643,6 +694,7 @@ fun rememberAnimatedColorScheme(
         onBackground = onBackground,
         surface = surface,
         onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
         onSurfaceVariant = onSurfaceVariant,
         surfaceContainerLowest = surfaceContainerLowest,
         surfaceContainerLow = surfaceContainerLow,
@@ -651,6 +703,9 @@ fun rememberAnimatedColorScheme(
         surfaceContainerHighest = surfaceContainerHighest,
         outline = outline,
         outlineVariant = outlineVariant,
+        inverseSurface = inverseSurface,
+        inverseOnSurface = inverseOnSurface,
+        inversePrimary = inversePrimary,
     )
 }
 
@@ -685,4 +740,349 @@ fun rememberAnimatedSemanticColors(
         surfaceHigh = surfaceHigh,
         isMonochrome = target.isMonochrome,
     )
+}
+
+/**
+ * Sector 03: Skeleton placeholder block with smooth horizontal shimmer animation.
+ * Falls back to a static surface block when [LocalReducedMotion] is enabled.
+ */
+@Composable
+fun DaymarkSkeletonBlock(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(8.dp),
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlightColor = MaterialTheme.colorScheme.surfaceContainerLowest
+
+    if (reducedMotion) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(baseColor, shape),
+        )
+        return
+    }
+
+    val transition = rememberInfiniteTransition(label = "daymarkSkeletonShimmer")
+    val shimmerProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "daymarkSkeletonProgress",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .drawBehind {
+                val width = size.width.coerceAtLeast(1f)
+                val startX = -width + (width * 2f) * shimmerProgress
+                val brush = Brush.linearGradient(
+                    colors = listOf(baseColor, highlightColor, baseColor),
+                    start = Offset(startX, 0f),
+                    end = Offset(startX + width * 0.85f, size.height * 0.25f),
+                )
+                drawRect(brush = brush)
+            },
+    )
+}
+
+/**
+ * Sector 05: Vertical rubber-band overscroll modifier using [NestedScrollConnection] + [Animatable]
+ * with spring snap-back at top and bottom scroll boundaries.
+ */
+fun Modifier.daymarkElasticOverscroll(
+    enabled: Boolean = true,
+    maxOverscrollDp: Dp = 44.dp,
+): Modifier = composed {
+    val reducedMotion = LocalReducedMotion.current
+    if (!enabled || reducedMotion) return@composed this
+
+    val density = LocalDensity.current
+    val maxOverscrollPx = remember(density, maxOverscrollDp) {
+        with(density) { maxOverscrollDp.toPx() }
+    }
+    val overscrollOffset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    val nestedScrollConnection = remember(maxOverscrollPx, scope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val current = overscrollOffset.value
+                if (source == NestedScrollSource.UserInput && current != 0f && (current * available.y) < 0f) {
+                    val next = current + available.y * 0.5f
+                    val clamped = if (current > 0f) next.coerceAtLeast(0f) else next.coerceAtMost(0f)
+                    val consumedY = (clamped - current) / 0.5f
+                    scope.launch { overscrollOffset.snapTo(clamped) }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    val current = overscrollOffset.value
+                    val resistance = 0.42f * (1f - (abs(current) / maxOverscrollPx).coerceIn(0f, 0.92f))
+                    val target = (current + available.y * resistance).coerceIn(-maxOverscrollPx, maxOverscrollPx)
+                    scope.launch { overscrollOffset.snapTo(target) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (overscrollOffset.value != 0f) {
+                    overscrollOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = DaymarkMotionTokens.springSubtleFloat(reducedMotion = false),
+                    )
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    this
+        .nestedScroll(nestedScrollConnection)
+        .graphicsLayer {
+            translationY = overscrollOffset.value
+        }
+}
+
+/**
+ * Sector 07: Press-and-hold confirmation pill button with progressive fill, subtle scale
+ * compression, and haptic feedback on completion. Provides instant-click fallback and accessible
+ * click semantics when [LocalReducedMotion] is enabled.
+ */
+@Composable
+fun DaymarkHoldToConfirmButton(
+    text: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    holdDurationMs: Long = 700L,
+    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer,
+    enabled: Boolean = true,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val currentOnConfirm by rememberUpdatedState(onConfirm)
+    val interactionSource = remember { MutableInteractionSource() }
+    val progress = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+    var confirmedThisPress by remember { mutableStateOf(false) }
+
+    val baseModifier = modifier
+        .heightIn(min = 40.dp)
+        .clip(CircleShape)
+        .graphicsLayer {
+            val s = if (reducedMotion) 1f else scale.value
+            scaleX = s
+            scaleY = s
+        }
+        .semantics(mergeDescendants = true) {
+            onClick(label = text) {
+                if (enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    currentOnConfirm()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+    val interactiveModifier = if (reducedMotion) {
+        baseModifier.clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+        ) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            currentOnConfirm()
+        }
+    } else {
+        baseModifier.pointerInput(enabled, holdDurationMs) {
+            if (!enabled) return@pointerInput
+            coroutineScope {
+                detectTapGestures(
+                    onPress = {
+                        confirmedThisPress = false
+                        val scaleJob = launch {
+                            scale.animateTo(
+                                targetValue = 0.96f,
+                                animationSpec = tween(
+                                    durationMillis = DaymarkMotionTokens.DURATION_MICRO,
+                                    easing = DaymarkMotionTokens.EasePress,
+                                ),
+                            )
+                        }
+                        val fillJob = launch {
+                            progress.snapTo(0f)
+                            progress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = holdDurationMs.toInt().coerceAtLeast(100),
+                                    easing = LinearEasing,
+                                ),
+                            )
+                            if (!confirmedThisPress) {
+                                confirmedThisPress = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnConfirm()
+                            }
+                        }
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            scaleJob.cancel()
+                            if (!confirmedThisPress) {
+                                fillJob.cancel()
+                                launch {
+                                    progress.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(
+                                            durationMillis = DaymarkMotionTokens.DURATION_SMALL,
+                                            easing = DaymarkMotionTokens.EaseExit,
+                                        ),
+                                    )
+                                }
+                            } else {
+                                launch { progress.snapTo(0f) }
+                            }
+                            launch {
+                                scale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = DaymarkMotionTokens.springSubtleFloat(reducedMotion = false),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    val effectiveAlpha = if (enabled) 1f else 0.48f
+    Box(
+        modifier = interactiveModifier.background(containerColor.copy(alpha = effectiveAlpha), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!reducedMotion) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val fillWidth = size.width * progress.value.coerceIn(0f, 1f)
+                        if (fillWidth > 0f) {
+                            drawRect(
+                                color = contentColor.copy(alpha = 0.20f),
+                                size = Size(width = fillWidth, height = size.height),
+                            )
+                        }
+                    },
+            )
+        }
+        Text(
+            text = text,
+            color = contentColor.copy(alpha = effectiveAlpha),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(PaddingValues(horizontal = 20.dp, vertical = 10.dp)),
+        )
+    }
+}
+
+private data class DaymarkBurstParticle(
+    val angleRad: Float,
+    val speedFactor: Float,
+    val radiusDp: Float,
+    val isSparkRect: Boolean,
+)
+
+private val DaymarkBurstParticles: List<DaymarkBurstParticle> = List(10) { index ->
+    val baseAngleDeg = index * 36f + if (index % 2 == 0) 9f else -7f
+    DaymarkBurstParticle(
+        angleRad = Math.toRadians(baseAngleDeg.toDouble()).toFloat(),
+        speedFactor = 0.68f + (index % 4) * 0.14f,
+        radiusDp = 2.2f + (index % 3) * 0.9f,
+        isSparkRect = index % 2 == 1,
+    )
+}
+
+/**
+ * Sector 09: Lightweight 10-particle spark/confetti burst on [triggerKey] change, auto-disposed
+ * once the animation completes. Skipped when [LocalReducedMotion] is enabled.
+ */
+@Composable
+fun DaymarkParticleBurst(
+    triggerKey: Any?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    if (reducedMotion) return
+
+    var active by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(triggerKey) {
+        val shouldTrigger = triggerKey != null && triggerKey != false && triggerKey != 0
+        if (!shouldTrigger) {
+            active = false
+            return@LaunchedEffect
+        }
+        active = true
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 520, easing = DaymarkMotionTokens.EaseEnter),
+        )
+        active = false
+    }
+
+    if (!active) return
+
+    Canvas(modifier = modifier) {
+        val p = progress.value.coerceIn(0f, 1f)
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val maxRadius = minOf(size.width, size.height).coerceAtLeast(48.dp.toPx()) * 0.65f
+        val alpha = (1f - p).coerceIn(0f, 1f)
+        val gravity = 12.dp.toPx() * p * p
+
+        DaymarkBurstParticles.forEachIndexed { index, particle ->
+            val distance = maxRadius * particle.speedFactor * p
+            val x = center.x + cos(particle.angleRad) * distance
+            val y = center.y + sin(particle.angleRad) * distance + gravity
+            val particleColor = color.copy(alpha = alpha * if (index % 3 == 0) 0.78f else 1f)
+            val radiusPx = particle.radiusDp.dp.toPx() * (1f - p * 0.35f)
+
+            if (particle.isSparkRect) {
+                val rectSize = radiusPx * 2f
+                rotate(degrees = (p * 180f) + index * 24f, pivot = Offset(x, y)) {
+                    drawRoundRect(
+                        color = particleColor,
+                        topLeft = Offset(x - rectSize / 2f, y - radiusPx * 0.55f),
+                        size = Size(rectSize, radiusPx * 1.1f),
+                        cornerRadius = CornerRadius(radiusPx * 0.4f, radiusPx * 0.4f),
+                    )
+                }
+            } else {
+                drawCircle(
+                    color = particleColor,
+                    radius = radiusPx,
+                    center = Offset(x, y),
+                )
+            }
+        }
+    }
 }

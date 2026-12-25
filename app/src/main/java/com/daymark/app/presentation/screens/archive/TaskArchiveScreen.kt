@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +31,7 @@ import com.daymark.app.presentation.components.DaymarkSubScreenHeader
 import com.daymark.app.presentation.components.DeleteConfirmModalHost
 import com.daymark.app.presentation.components.PriorityBadge
 import com.daymark.app.presentation.components.RecurringDeleteConfirmModalHost
+import com.daymark.app.presentation.motion.DaymarkHoldToConfirmButton
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPressFeedback
@@ -123,9 +121,9 @@ fun TaskArchiveScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterSm, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val restoreInteraction = remember { MutableInteractionSource() }
-                                    val deleteInteraction = remember { MutableInteractionSource() }
                                     OutlinedButton(
                                         onClick = { viewModel.restoreTask(item.id) },
                                         interactionSource = restoreInteraction,
@@ -134,18 +132,12 @@ fun TaskArchiveScreen(
                                     ) {
                                         Text("Restore", style = MaterialTheme.typography.labelSmall)
                                     }
-                                    Button(
-                                        onClick = { pendingDelete = item },
-                                        interactionSource = deleteInteraction,
-                                        shape = androidx.compose.foundation.shape.CircleShape,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                        ),
-                                        modifier = Modifier.daymarkPressFeedback(deleteInteraction),
-                                    ) {
-                                        Text("Delete Permanently", style = MaterialTheme.typography.labelSmall)
-                                    }
+                                    DaymarkHoldToConfirmButton(
+                                        text = "Delete Permanently",
+                                        onConfirm = { pendingDelete = item },
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
                                 }
                             }
                         }

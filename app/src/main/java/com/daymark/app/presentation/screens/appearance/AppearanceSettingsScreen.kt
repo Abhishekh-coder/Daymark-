@@ -1,6 +1,8 @@
 package com.daymark.app.presentation.screens.appearance
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -26,11 +28,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.daymark.app.domain.model.ThemeMode
 import com.daymark.app.presentation.components.DaymarkSubScreenHeader
@@ -93,12 +103,51 @@ fun AppearanceSettingsScreen(
                             val interactionSource = remember { MutableInteractionSource() }
                             val iconTint by animateColorAsState(
                                 targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
                                 label = "themeIconTint_${mode.name}",
                             )
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected && !reducedMotion) 1.08f else 1f,
+                                animationSpec = DaymarkMotionTokens.springSubtleFloat(reducedMotion),
+                                label = "themeIconScale_${mode.name}",
+                            )
+                            var wasSelected by remember { mutableStateOf(selected) }
+                            val revealPulse = remember { Animatable(1f) }
+                            LaunchedEffect(selected, reducedMotion) {
+                                if (selected && !wasSelected && !reducedMotion) {
+                                    revealPulse.snapTo(0f)
+                                    revealPulse.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = DaymarkMotionTokens.specCelebration(reducedMotion = false),
+                                    )
+                                } else if (!selected) {
+                                    revealPulse.snapTo(1f)
+                                }
+                                wasSelected = selected
+                            }
+                            val pulseColor = MaterialTheme.colorScheme.primary
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .drawBehind {
+                                        val p = revealPulse.value
+                                        if (!reducedMotion && p < 1f) {
+                                            val radius = (size.width * 0.85f * p).coerceAtLeast(1f)
+                                            val alpha = (1f - p) * 0.14f
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        pulseColor.copy(alpha = alpha),
+                                                        Color.Transparent,
+                                                    ),
+                                                    center = Offset(size.width * 0.15f, size.height / 2f),
+                                                    radius = radius,
+                                                ),
+                                                center = Offset(size.width * 0.15f, size.height / 2f),
+                                                radius = radius,
+                                            )
+                                        }
+                                    }
                                     .daymarkPressFeedback(
                                         interactionSource = interactionSource,
                                         pressedScale = DaymarkMotionTokens.CARD_PRESS_SCALE,
@@ -124,7 +173,12 @@ fun AppearanceSettingsScreen(
                                         imageVector = icon,
                                         contentDescription = null,
                                         tint = iconTint,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            },
                                     )
                                     Column {
                                         Text(

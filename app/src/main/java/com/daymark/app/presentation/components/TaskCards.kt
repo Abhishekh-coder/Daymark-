@@ -1,9 +1,20 @@
 package com.daymark.app.presentation.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -11,9 +22,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,14 +36,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
@@ -43,12 +62,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -58,10 +88,15 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.daymark.app.domain.model.EisenhowerPriority
 import com.daymark.app.domain.model.TaskItem
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.DaymarkParticleBurst
 import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
@@ -110,9 +145,31 @@ fun DailyProgressSummaryCard(
     val targetFraction = (completionPercent.coerceIn(0, 100)) / 100f
     val animatedProgress by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        },
         label = "dailyProgressBar",
     )
+    val pulseAlpha = if (!reducedMotion && animatedProgress > 0.02f && animatedProgress < 0.99f) {
+        val infiniteTransition = rememberInfiniteTransition(label = "dailyProgressPulse")
+        val alpha by infiniteTransition.animateFloat(
+            initialValue = 0.15f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = DaymarkMotionTokens.EaseStandard),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "dailyProgressPulseAlpha",
+        )
+        alpha
+    } else {
+        0f
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -152,13 +209,18 @@ fun DailyProgressSummaryCard(
                         targetState = completionPercent,
                         transitionSpec = {
                             if (reducedMotion) {
-                                androidx.compose.animation.EnterTransition.None togetherWith
-                                    androidx.compose.animation.ExitTransition.None
+                                EnterTransition.None togetherWith ExitTransition.None
                             } else {
+                                val upward = targetState >= initialState
+                                val enterSpec = spring<IntOffset>(
+                                    dampingRatio = 0.85f,
+                                    stiffness = Spring.StiffnessMedium,
+                                )
                                 (fadeIn(DaymarkMotionTokens.specSmall(false)) +
-                                    slideInVertically(DaymarkMotionTokens.specSmall(false)) { it / 3 }) togetherWith
+                                    slideInVertically(enterSpec) { h -> if (upward) h / 2 else -h / 2 }) togetherWith
                                     (fadeOut(DaymarkMotionTokens.specMicro(false)) +
-                                        slideOutVertically(DaymarkMotionTokens.specMicro(false)) { -it / 3 })
+                                        slideOutVertically(DaymarkMotionTokens.specMicro(false)) { h -> if (upward) -h / 2 else h / 2 }) using
+                                    SizeTransform(clip = false)
                             }
                         },
                         label = "dailyPercentCount",
@@ -173,15 +235,37 @@ fun DailyProgressSummaryCard(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { animatedProgress },
+            val pulseColor = MaterialTheme.colorScheme.onPrimary
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp)
                     .clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            )
+            ) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                )
+                if (pulseAlpha > 0f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val edgeX = (animatedProgress.coerceIn(0f, 1f)) * size.width
+                        val glowWidth = 22.dp.toPx().coerceAtMost(edgeX)
+                        if (glowWidth > 1f) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, pulseColor.copy(alpha = pulseAlpha)),
+                                    startX = edgeX - glowWidth,
+                                    endX = edgeX,
+                                ),
+                                topLeft = Offset(edgeX - glowWidth, 0f),
+                                size = androidx.compose.ui.geometry.Size(glowWidth, size.height),
+                            )
+                        }
+                    }
+                }
+            }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val useTwoByTwoGrid = maxWidth < 340.dp
@@ -282,11 +366,20 @@ private fun SummaryStatColumn(
                 targetState = value,
                 transitionSpec = {
                     if (reducedMotion) {
-                        androidx.compose.animation.EnterTransition.None togetherWith
-                            androidx.compose.animation.ExitTransition.None
+                        EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        fadeIn(DaymarkMotionTokens.specSmall(false)) togetherWith
-                            fadeOut(DaymarkMotionTokens.specMicro(false))
+                        val nextNum = targetState.toIntOrNull()
+                        val prevNum = initialState.toIntOrNull()
+                        val upward = if (nextNum != null && prevNum != null) nextNum >= prevNum else true
+                        val rollSpec = spring<IntOffset>(
+                            dampingRatio = 0.85f,
+                            stiffness = Spring.StiffnessMedium,
+                        )
+                        (fadeIn(DaymarkMotionTokens.specSmall(false)) +
+                            slideInVertically(rollSpec) { h -> if (upward) h / 2 else -h / 2 }) togetherWith
+                            (fadeOut(DaymarkMotionTokens.specMicro(false)) +
+                                slideOutVertically(DaymarkMotionTokens.specMicro(false)) { h -> if (upward) -h / 2 else h / 2 }) using
+                            SizeTransform(clip = false)
                     }
                 },
                 label = "summaryStat_$label",
@@ -352,25 +445,193 @@ fun DashboardTaskCard(
     onCardClick: (String) -> Unit,
     onMenuClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onSwipeComplete: ((String) -> Unit)? = null,
+    onSwipeArchive: ((String) -> Unit)? = null,
 ) {
     val toggleAction = remember(card.id, onToggleComplete) { { onToggleComplete(card.id) } }
     val cardAction = remember(card.id, onCardClick) { { onCardClick(card.id) } }
     val menuAction = remember(card.id, onMenuClick) { { onMenuClick(card.id) } }
-    TaskCardContent(
-        title = card.title,
-        priority = card.priority,
-        dueDateTimeLabel = card.dueDateTimeLabel,
-        isRecurringOccurrence = card.isRecurringOccurrence,
-        isOverdue = isOverdue,
-        isLate = card.isLate,
-        countdownLabel = card.countdownLabel,
-        isCountdownOverdue = card.isCountdownOverdue,
-        isCountdownLate = card.isCountdownLate,
-        onToggleComplete = toggleAction,
-        onCardClick = cardAction,
-        onMenuClick = menuAction,
-        modifier = modifier,
-    )
+    val swipeCompleteAction = remember(card.id, onSwipeComplete) {
+        onSwipeComplete?.let { cb -> { cb(card.id) } }
+    }
+    val swipeArchiveAction = remember(card.id, onSwipeArchive) {
+        onSwipeArchive?.let { cb -> { cb(card.id) } }
+    }
+    val content: @Composable (Modifier) -> Unit = { innerModifier ->
+        TaskCardContent(
+            title = card.title,
+            priority = card.priority,
+            dueDateTimeLabel = card.dueDateTimeLabel,
+            isRecurringOccurrence = card.isRecurringOccurrence,
+            isOverdue = isOverdue,
+            isLate = card.isLate,
+            countdownLabel = card.countdownLabel,
+            isCountdownOverdue = card.isCountdownOverdue,
+            isCountdownLate = card.isCountdownLate,
+            onToggleComplete = toggleAction,
+            onCardClick = cardAction,
+            onMenuClick = menuAction,
+            modifier = innerModifier,
+        )
+    }
+    if (swipeCompleteAction != null || swipeArchiveAction != null) {
+        SwipeableTaskCardContainer(
+            onSwipeComplete = swipeCompleteAction,
+            onSwipeArchive = swipeArchiveAction,
+            modifier = modifier,
+        ) {
+            content(Modifier)
+        }
+    } else {
+        content(modifier)
+    }
+}
+
+@Composable
+private fun SwipeableTaskCardContainer(
+    onSwipeComplete: (() -> Unit)?,
+    onSwipeArchive: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val semantic = LocalDaymarkColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val thresholdPx = with(density) { 96.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    var cardWidthPx by remember { mutableFloatStateOf(0f) }
+    var isActionDispatched by remember { mutableStateOf(false) }
+
+    val draggableState = rememberDraggableState { delta ->
+        if (isActionDispatched) return@rememberDraggableState
+        val minOffset = if (onSwipeArchive != null) -(cardWidthPx.takeIf { it > 0f } ?: (thresholdPx * 1.8f)) else 0f
+        val maxOffset = if (onSwipeComplete != null) (cardWidthPx.takeIf { it > 0f } ?: (thresholdPx * 1.8f)) else 0f
+        val next = (offsetX.value + delta).coerceIn(minOffset, maxOffset)
+        scope.launch {
+            offsetX.snapTo(next)
+        }
+    }
+
+    val currentOffset = offsetX.value
+    val swipeProgress = (abs(currentOffset) / thresholdPx).coerceIn(0f, 1.25f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { size -> cardWidthPx = size.width.toFloat() }
+            .clip(TaskCardShape),
+    ) {
+        if (currentOffset > 0.5f) {
+            val iconScale = if (reducedMotion) 1f else (0.78f + (swipeProgress.coerceAtMost(1f) * 0.28f))
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(semantic.successContainer.copy(alpha = (0.35f + swipeProgress * 0.55f).coerceAtMost(0.95f)))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = "Complete task",
+                    tint = semantic.success,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
+                )
+            }
+        } else if (currentOffset < -0.5f) {
+            val iconScale = if (reducedMotion) 1f else (0.78f + (swipeProgress.coerceAtMost(1f) * 0.28f))
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = (0.35f + swipeProgress * 0.55f).coerceAtMost(0.95f)))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Archive,
+                    contentDescription = "Archive task",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(currentOffset.roundToInt(), 0) }
+                .draggable(
+                    state = draggableState,
+                    orientation = Orientation.Horizontal,
+                    enabled = !isActionDispatched && (onSwipeComplete != null || onSwipeArchive != null),
+                    onDragStopped = {
+                        scope.launch {
+                            val current = offsetX.value
+                            when {
+                                current >= thresholdPx && onSwipeComplete != null -> {
+                                    isActionDispatched = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    try {
+                                        if (!reducedMotion && cardWidthPx > 0f) {
+                                            offsetX.animateTo(
+                                                targetValue = cardWidthPx * 0.45f,
+                                                animationSpec = tween(110, easing = DaymarkMotionTokens.EaseExit),
+                                            )
+                                        }
+                                        onSwipeComplete()
+                                    } finally {
+                                        offsetX.snapTo(0f)
+                                        isActionDispatched = false
+                                    }
+                                }
+                                current <= -thresholdPx && onSwipeArchive != null -> {
+                                    isActionDispatched = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    try {
+                                        if (!reducedMotion && cardWidthPx > 0f) {
+                                            offsetX.animateTo(
+                                                targetValue = -cardWidthPx * 0.45f,
+                                                animationSpec = tween(110, easing = DaymarkMotionTokens.EaseExit),
+                                            )
+                                        }
+                                        onSwipeArchive()
+                                    } finally {
+                                        offsetX.snapTo(0f)
+                                        isActionDispatched = false
+                                    }
+                                }
+                                else -> {
+                                    if (reducedMotion) {
+                                        offsetX.snapTo(0f)
+                                    } else {
+                                        offsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.78f,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                ),
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -412,6 +673,7 @@ private fun TaskCardContent(
     val cardInteractionSource = remember { MutableInteractionSource() }
     val completeInteractionSource = remember { MutableInteractionSource() }
     val menuInteractionSource = remember { MutableInteractionSource() }
+    var completeBurstTick by remember { mutableStateOf(0) }
 
     Row(
         modifier = modifier
@@ -461,7 +723,10 @@ private fun TaskCardContent(
                 .clickable(
                     interactionSource = completeInteractionSource,
                     indication = androidx.compose.foundation.LocalIndication.current,
-                    onClick = onToggleComplete,
+                    onClick = {
+                        completeBurstTick++
+                        onToggleComplete()
+                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -469,6 +734,11 @@ private fun TaskCardContent(
                 modifier = Modifier
                     .size(24.dp)
                     .border(2.dp, ringColor, CircleShape),
+            )
+            DaymarkParticleBurst(
+                triggerKey = completeBurstTick.takeIf { it > 0 },
+                color = semantic.success,
+                modifier = Modifier.matchParentSize(),
             )
         }
 
@@ -713,6 +983,11 @@ private fun CompletedTaskCardContent(
                     modifier = Modifier.size(15.dp),
                 )
             }
+            DaymarkParticleBurst(
+                triggerKey = if (animateReveal) title else null,
+                color = semantic.success,
+                modifier = Modifier.matchParentSize(),
+            )
         }
 
         Column(

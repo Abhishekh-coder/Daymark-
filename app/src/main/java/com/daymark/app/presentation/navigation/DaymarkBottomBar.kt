@@ -4,21 +4,34 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -33,12 +46,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +95,7 @@ fun DaymarkBottomBar(
     currentRoute: String?,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isDocked: Boolean = false,
 ) {
     val activeTopLevelRoute = when (currentRoute) {
         DaymarkRoute.Upcoming.route -> DaymarkRoute.Dashboard.route
@@ -89,6 +103,32 @@ fun DaymarkBottomBar(
     }
     val reducedMotion = LocalReducedMotion.current
     val layoutSpec = rememberDaymarkLayoutSpec()
+
+    val dockOffsetY by animateDpAsState(
+        targetValue = if (isDocked && !reducedMotion) 4.dp else 0.dp,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "bottomBarDockOffsetY",
+    )
+    val dockScale by animateFloatAsState(
+        targetValue = if (isDocked && !reducedMotion) 0.985f else 1f,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "bottomBarDockScale",
+    )
+    val dockShadowElevation by animateDpAsState(
+        targetValue = if (isDocked) 5.dp else 10.dp,
+        animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+        label = "bottomBarDockShadow",
+    )
+
+    val activeIndex = PrimaryDestinations.indexOfFirst { it.route == activeTopLevelRoute }
 
     Box(
         modifier = modifier
@@ -103,107 +143,153 @@ fun DaymarkBottomBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = layoutSpec.maxBottomBarWidth),
+                .widthIn(max = layoutSpec.maxBottomBarWidth)
+                .graphicsLayer {
+                    translationY = dockOffsetY.toPx()
+                    scaleX = dockScale
+                    scaleY = dockScale
+                },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 4.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = dockShadowElevation,
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         horizontal = if (layoutSpec.isCompact) 4.dp else 6.dp,
                         vertical = 6.dp,
-                    ),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
+                    )
+                    .height(IntrinsicSize.Min),
             ) {
-                PrimaryDestinations.forEach { destination ->
-                    val selected = activeTopLevelRoute == destination.route
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected && !reducedMotion) 1.06f else 1.0f,
-                        animationSpec = DaymarkMotionTokens.springSubtleFloat(reducedMotion),
-                        label = "navIconScale_${destination.route}",
-                    )
-                    val pillColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
+                val tabWidth = maxWidth / PrimaryDestinations.size
+                if (activeIndex >= 0) {
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * activeIndex,
+                        animationSpec = if (reducedMotion) {
+                            snap()
                         } else {
-                            Color.Transparent
-                        },
-                        animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
-                        label = "navPill_${destination.route}",
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
-                        label = "navContent_${destination.route}",
-                    )
-
-                    Surface(
-                        shape = CircleShape,
-                        color = pillColor,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .daymarkPressFeedback(
-                                interactionSource = interactionSource,
-                                pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                            spring(
+                                dampingRatio = 0.82f,
+                                stiffness = Spring.StiffnessMedium,
                             )
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = LocalIndication.current,
-                                onClick = { onNavigate(destination.route) },
-                            ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(
-                                horizontal = if (layoutSpec.isCompact) 4.dp else 8.dp,
-                                vertical = 8.dp,
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            AnimatedContent(
-                                targetState = selected,
-                                transitionSpec = {
-                                    if (reducedMotion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        fadeIn(DaymarkMotionTokens.specMicro(false)) togetherWith
-                                            fadeOut(DaymarkMotionTokens.specMicro(false))
-                                    }
-                                },
-                                label = "navIconCrossfade_${destination.route}",
-                            ) { isSelected ->
-                                Icon(
-                                    imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
-                                    contentDescription = destination.label,
-                                    tint = contentColor,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        },
+                        },
+                        label = "navActivePillOffset",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PrimaryDestinations.forEach { destination ->
+                        val selected = activeTopLevelRoute == destination.route
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val iconBounce = remember { Animatable(if (selected) 1.05f else 1.0f) }
+
+                        LaunchedEffect(selected, reducedMotion) {
+                            if (reducedMotion) {
+                                iconBounce.snapTo(if (selected) 1.05f else 1.0f)
+                            } else if (selected) {
+                                iconBounce.animateTo(
+                                    targetValue = 1.18f,
+                                    animationSpec = DaymarkMotionTokens.specMicro(false),
+                                )
+                                iconBounce.animateTo(
+                                    targetValue = 1.05f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.52f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            } else {
+                                iconBounce.animateTo(
+                                    targetValue = 1.0f,
+                                    animationSpec = DaymarkMotionTokens.specSmall(false),
                                 )
                             }
-                            Text(
-                                text = destination.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        }
+
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                            label = "navContent_${destination.route}",
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .daymarkPressFeedback(
+                                    interactionSource = interactionSource,
+                                    pressedScale = DaymarkMotionTokens.ICON_PRESS_SCALE,
+                                )
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = LocalIndication.current,
+                                    onClick = { onNavigate(destination.route) },
                                 ),
-                                color = contentColor,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(
+                                    horizontal = if (layoutSpec.isCompact) 4.dp else 8.dp,
+                                    vertical = 8.dp,
+                                ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                AnimatedContent(
+                                    targetState = selected,
+                                    transitionSpec = {
+                                        if (reducedMotion) {
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        } else {
+                                            fadeIn(DaymarkMotionTokens.specMicro(false)) togetherWith
+                                                fadeOut(DaymarkMotionTokens.specMicro(false))
+                                        }
+                                    },
+                                    label = "navIconCrossfade_${destination.route}",
+                                ) { isSelected ->
+                                    Icon(
+                                        imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
+                                        contentDescription = destination.label,
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer {
+                                                val s = iconBounce.value
+                                                scaleX = s
+                                                scaleY = s
+                                            },
+                                    )
+                                }
+                                Text(
+                                    text = destination.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = contentColor,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }

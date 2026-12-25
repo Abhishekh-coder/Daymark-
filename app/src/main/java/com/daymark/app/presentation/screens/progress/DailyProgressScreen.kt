@@ -1,5 +1,6 @@
 package com.daymark.app.presentation.screens.progress
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -121,16 +122,51 @@ fun DailyProgressContent(
                                     .weight(1f)
                                     .padding(end = 8.dp),
                             ) {
+                                val reducedMotion = com.daymark.app.presentation.motion.LocalReducedMotion.current
                                 Text(
                                     text = "TODAY'S COMPLETION",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Text(
-                                    text = "${state.todayCompletionPercent}%",
-                                    style = MaterialTheme.typography.displayMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                androidx.compose.animation.AnimatedContent(
+                                    targetState = state.todayCompletionPercent,
+                                    transitionSpec = {
+                                        if (reducedMotion) {
+                                            androidx.compose.animation.ContentTransform(
+                                                androidx.compose.animation.EnterTransition.None,
+                                                androidx.compose.animation.ExitTransition.None,
+                                            )
+                                        } else {
+                                            val upward = targetState >= initialState
+                                            val rollSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                                dampingRatio = 0.85f,
+                                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                            )
+                                            androidx.compose.animation.ContentTransform(
+                                                targetContentEnter = androidx.compose.animation.fadeIn(
+                                                    com.daymark.app.presentation.motion.DaymarkMotionTokens.specSmall(false),
+                                                ) + androidx.compose.animation.slideInVertically(rollSpec) { h ->
+                                                    if (upward) h / 2 else -h / 2
+                                                },
+                                                initialContentExit = androidx.compose.animation.fadeOut(
+                                                    com.daymark.app.presentation.motion.DaymarkMotionTokens.specMicro(false),
+                                                ) + androidx.compose.animation.slideOutVertically(
+                                                    com.daymark.app.presentation.motion.DaymarkMotionTokens.specMicro(false),
+                                                ) { h ->
+                                                    if (upward) -h / 2 else h / 2
+                                                },
+                                                sizeTransform = androidx.compose.animation.SizeTransform(clip = false),
+                                            )
+                                        }
+                                    },
+                                    label = "todayCompletionRolling",
+                                ) { pct ->
+                                    Text(
+                                        text = "$pct%",
+                                        style = MaterialTheme.typography.displayMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                             Surface(
                                 shape = CircleShape,
@@ -221,6 +257,19 @@ fun DailyProgressContent(
                         androidx.compose.runtime.LaunchedEffect(reducedMotion) {
                             barsRevealed = true
                         }
+                        val pulseTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "barEdgePulse")
+                        val barPulseAlpha by pulseTransition.animateFloat(
+                            initialValue = 0.12f,
+                            targetValue = 0.48f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(
+                                    durationMillis = 1300,
+                                    easing = com.daymark.app.presentation.motion.DaymarkMotionTokens.EaseStandard,
+                                ),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                            ),
+                            label = "barEdgePulseAlpha",
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -243,11 +292,14 @@ fun DailyProgressContent(
                                 }
                                 val animatedFraction by androidx.compose.animation.core.animateFloatAsState(
                                     targetValue = if (barsRevealed) targetFraction else 0.02f,
-                                    animationSpec = com.daymark.app.presentation.motion.DaymarkMotionTokens.specEnter(
-                                        reducedMotion = reducedMotion,
-                                        durationMillis = com.daymark.app.presentation.motion.DaymarkMotionTokens.DURATION_CELEBRATION,
-                                        delayMillis = if (reducedMotion) 0 else index * 25,
-                                    ),
+                                    animationSpec = if (reducedMotion) {
+                                        androidx.compose.animation.core.snap()
+                                    } else {
+                                        androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                        )
+                                    },
                                     label = "sevenDayBar_$index",
                                 )
                                 Column(
@@ -269,7 +321,19 @@ fun DailyProgressContent(
                                                 .fillMaxHeight(animatedFraction)
                                                 .clip(CircleShape)
                                                 .background(barColor),
-                                        )
+                                        ) {
+                                            if (!reducedMotion && bar.hasTasks && bar.isToday && animatedFraction > 0.08f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .align(Alignment.TopCenter)
+                                                        .background(
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = barPulseAlpha),
+                                                        ),
+                                                )
+                                            }
+                                        }
                                     }
                                     Text(
                                         text = bar.dayInitial,
@@ -337,22 +401,35 @@ private fun SnapshotTile(
             androidx.compose.animation.AnimatedContent(
                 targetState = value,
                 transitionSpec = {
-                    androidx.compose.animation.ContentTransform(
-                        targetContentEnter = if (reducedMotion) {
-                            androidx.compose.animation.EnterTransition.None
-                        } else {
-                            androidx.compose.animation.fadeIn(
+                    if (reducedMotion) {
+                        androidx.compose.animation.ContentTransform(
+                            targetContentEnter = androidx.compose.animation.EnterTransition.None,
+                            initialContentExit = androidx.compose.animation.ExitTransition.None,
+                        )
+                    } else {
+                        val nextNum = targetState.toIntOrNull()
+                        val prevNum = initialState.toIntOrNull()
+                        val upward = if (nextNum != null && prevNum != null) nextNum >= prevNum else true
+                        val rollSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                            dampingRatio = 0.85f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                        )
+                        androidx.compose.animation.ContentTransform(
+                            targetContentEnter = androidx.compose.animation.fadeIn(
                                 com.daymark.app.presentation.motion.DaymarkMotionTokens.specSmall(false),
-                            )
-                        },
-                        initialContentExit = if (reducedMotion) {
-                            androidx.compose.animation.ExitTransition.None
-                        } else {
-                            androidx.compose.animation.fadeOut(
+                            ) + androidx.compose.animation.slideInVertically(rollSpec) { h ->
+                                if (upward) h / 2 else -h / 2
+                            },
+                            initialContentExit = androidx.compose.animation.fadeOut(
                                 com.daymark.app.presentation.motion.DaymarkMotionTokens.specMicro(false),
-                            )
-                        },
-                    )
+                            ) + androidx.compose.animation.slideOutVertically(
+                                com.daymark.app.presentation.motion.DaymarkMotionTokens.specMicro(false),
+                            ) { h ->
+                                if (upward) -h / 2 else h / 2
+                            },
+                            sizeTransform = androidx.compose.animation.SizeTransform(clip = false),
+                        )
+                    }
                 },
                 label = "snapshotTile_$label",
             ) { displayValue ->

@@ -5,22 +5,38 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import com.daymark.app.presentation.motion.DaymarkExpandableSection
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
 import com.daymark.app.presentation.motion.LocalReducedMotion
 import com.daymark.app.presentation.motion.daymarkPointerHoverOverlay
 import com.daymark.app.presentation.motion.daymarkPressFeedback
+import com.daymark.app.presentation.motion.daymarkValidationShake
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,15 +106,66 @@ fun DaymarkTextField(
     supportingText: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    var wasError by remember { mutableStateOf(false) }
+    var errorShakeSignal by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(isError, supportingText) {
+        if (isError && (!wasError || supportingText != null)) {
+            errorShakeSignal++
+        }
+        wasError = isError
+    }
+
+    val labelLiftDp by animateDpAsState(
+        targetValue = if (isFocused && !reducedMotion) (-2).dp else 0.dp,
+        animationSpec = DaymarkMotionTokens.specMicro(reducedMotion),
+        label = "fieldLabelLift",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = when {
+            isError -> MaterialTheme.colorScheme.error
+            isFocused -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+        label = "fieldLabelColor",
+    )
+    val glowProgress by animateFloatAsState(
+        targetValue = if (isFocused || isError) 1f else 0f,
+        animationSpec = DaymarkMotionTokens.specStandard(reducedMotion),
+        label = "fieldFocusGlow",
+    )
+    val glowColor = if (isError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val containerColor by animateColorAsState(
+        targetValue = if (isFocused) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+        label = "fieldContainerColor",
+    )
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row {
+        Row(
+            modifier = Modifier.graphicsLayer {
+                translationY = labelLiftDp.toPx()
+            },
+        ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = labelColor,
             )
             if (required) {
                 Text(
@@ -111,6 +178,7 @@ fun DaymarkTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            interactionSource = interactionSource,
             placeholder = {
                 if (placeholder.isNotEmpty()) {
                     Text(
@@ -123,18 +191,58 @@ fun DaymarkTextField(
             singleLine = singleLine,
             minLines = minLines,
             isError = isError,
-            supportingText = supportingText?.let {
-                { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
-            },
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedContainerColor = containerColor,
+                unfocusedContainerColor = containerColor,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .daymarkValidationShake(errorShakeSignal)
+                .drawBehind {
+                    if (glowProgress > 0.01f) {
+                        val expandPx = 2.5.dp.toPx() * glowProgress
+                        val cornerPx = 18.dp.toPx()
+                        drawRoundRect(
+                            color = glowColor.copy(alpha = 0.14f * glowProgress),
+                            topLeft = Offset(-expandPx, -expandPx),
+                            size = Size(size.width + expandPx * 2f, size.height + expandPx * 2f),
+                            cornerRadius = CornerRadius(cornerPx, cornerPx),
+                            style = Stroke(width = 3.dp.toPx() * glowProgress),
+                        )
+                    }
+                },
         )
+        AnimatedVisibility(
+            visible = !supportingText.isNullOrBlank(),
+            enter = if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                expandVertically(DaymarkMotionTokens.specSmall(false)) +
+                    fadeIn(DaymarkMotionTokens.specSmall(false))
+            },
+            exit = if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                shrinkVertically(DaymarkMotionTokens.specMicro(false)) +
+                    fadeOut(DaymarkMotionTokens.specMicro(false))
+            },
+        ) {
+            supportingText?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+                )
+            }
+        }
     }
 }
 

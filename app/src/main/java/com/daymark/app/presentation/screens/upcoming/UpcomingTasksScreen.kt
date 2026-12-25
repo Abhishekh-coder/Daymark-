@@ -1,5 +1,12 @@
 package com.daymark.app.presentation.screens.upcoming
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -12,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -42,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,7 +68,9 @@ import com.daymark.app.presentation.components.TaskActionsModalHost
 import com.daymark.app.presentation.components.TaskCard
 import com.daymark.app.presentation.motion.DaymarkExpandableSection
 import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import com.daymark.app.presentation.motion.DaymarkSkeletonBlock
 import com.daymark.app.presentation.motion.LocalReducedMotion
+import com.daymark.app.presentation.motion.daymarkElasticOverscroll
 import com.daymark.app.presentation.motion.daymarkPressFeedback
 import com.daymark.app.presentation.theme.DaymarkMonoTextStyle
 import com.daymark.app.presentation.theme.DaymarkSpacing
@@ -117,21 +129,77 @@ fun UpcomingTasksScreen(
 
             val reducedMotion = LocalReducedMotion.current
             val layoutSpec = rememberDaymarkLayoutSpec()
+            var isInitialLoading by remember(reducedMotion) {
+                mutableStateOf(!reducedMotion && state.groups.isEmpty())
+            }
+            LaunchedEffect(state.groups.isNotEmpty(), reducedMotion) {
+                if (state.groups.isNotEmpty() || reducedMotion) {
+                    isInitialLoading = false
+                } else {
+                    kotlinx.coroutines.delay(180)
+                    isInitialLoading = false
+                }
+            }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = layoutSpec.maxContentWidth)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        horizontal = layoutSpec.horizontalGutter,
-                        vertical = DaymarkSpacing.GutterMd,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
-                ) {
+                AnimatedContent(
+                    targetState = isInitialLoading && state.groups.isEmpty(),
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(DaymarkMotionTokens.specStandard(false)) togetherWith
+                                fadeOut(DaymarkMotionTokens.specSmall(false))
+                        }
+                    },
+                    label = "upcomingLoadingTransition",
+                ) { loading ->
+                    if (loading) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = layoutSpec.maxContentWidth)
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = layoutSpec.horizontalGutter,
+                                    vertical = DaymarkSpacing.GutterMd,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs)) {
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier.size(width = 76.dp, height = 32.dp),
+                                    shape = CircleShape,
+                                )
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier.size(width = 96.dp, height = 32.dp),
+                                    shape = CircleShape,
+                                )
+                            }
+                            repeat(3) {
+                                DaymarkSkeletonBlock(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(74.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = layoutSpec.maxContentWidth)
+                                .fillMaxWidth()
+                                .daymarkElasticOverscroll(),
+                            contentPadding = PaddingValues(
+                                horizontal = layoutSpec.horizontalGutter,
+                                vertical = DaymarkSpacing.GutterMd,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterLg),
+                        ) {
                 item(key = "upcoming-filter-row") {
                     val todayChipInteraction = remember { MutableInteractionSource() }
                     Row(horizontalArrangement = Arrangement.spacedBy(DaymarkSpacing.GutterXs)) {
@@ -172,11 +240,38 @@ fun UpcomingTasksScreen(
 
                 if (state.groups.isEmpty()) {
                     item(key = "upcoming-empty") {
-                        DaymarkEmptyState(
-                            icon = Icons.Outlined.CalendarToday,
-                            title = "No upcoming tasks scheduled",
-                            subtitle = "Future-dated tasks will appear here grouped by due date.",
-                        )
+                        val density = LocalDensity.current
+                        val initialOffsetPx = with(density) { 12.dp.toPx() }
+                        val progress = remember(reducedMotion) { Animatable(if (reducedMotion) 1f else 0f) }
+                        LaunchedEffect(reducedMotion) {
+                            if (reducedMotion) {
+                                progress.snapTo(1f)
+                            } else {
+                                progress.animateTo(1f, DaymarkMotionTokens.springSubtleFloat(false))
+                            }
+                        }
+                        val p = progress.value
+                        Box(
+                            modifier = Modifier
+                                .animateItem(
+                                    fadeInSpec = DaymarkMotionTokens.specSmall(reducedMotion),
+                                    placementSpec = DaymarkMotionTokens.springItemPlacement(reducedMotion),
+                                    fadeOutSpec = DaymarkMotionTokens.specExit(reducedMotion),
+                                )
+                                .graphicsLayer {
+                                    alpha = p.coerceIn(0f, 1f)
+                                    val s = 0.95f + 0.05f * p
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = initialOffsetPx * (1f - p)
+                                },
+                        ) {
+                            DaymarkEmptyState(
+                                icon = Icons.Outlined.CalendarToday,
+                                title = "No upcoming tasks scheduled",
+                                subtitle = "Future-dated tasks will appear here grouped by due date.",
+                            )
+                        }
                     }
                 } else {
                     state.groups.forEach { group ->
@@ -379,6 +474,8 @@ fun UpcomingTasksScreen(
                     }
                 }
             }
+                    }
+                }
             }
         }
     }

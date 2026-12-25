@@ -11,8 +11,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -129,12 +135,33 @@ fun DaymarkNavHostApp(
         onOpenPermissionSettings = appUpdateViewModel::openInstallPermissionSettings,
     )
 
+    var isBottomBarDocked by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        isBottomBarDocked = false
+    }
+    val bottomBarScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    when {
+                        available.y < -6f -> isBottomBarDocked = true
+                        available.y > 6f -> isBottomBarDocked = false
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(bottomBarScrollConnection),
         bottomBar = {
             if (showBottomBar) {
                 DaymarkBottomBar(
                     currentRoute = currentRoute,
+                    isDocked = isBottomBarDocked,
                     onNavigate = { targetRoute ->
                         navController.navigate(targetRoute) {
                             popUpTo(navController.graph.findStartDestination().id) {

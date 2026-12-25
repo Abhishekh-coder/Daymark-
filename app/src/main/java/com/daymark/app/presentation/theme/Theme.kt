@@ -1,15 +1,29 @@
 package com.daymark.app.presentation.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.daymark.app.domain.model.ThemeMode
+import com.daymark.app.presentation.motion.DaymarkMotionTokens
+import kotlin.math.hypot
 
 @Immutable
 data class DaymarkSemanticColors(
@@ -204,6 +218,28 @@ fun DaymarkTheme(
         target = colorScheme,
         reducedMotion = reducedMotion,
     )
+
+    val themeKey = Triple(themeMode, useDark, colorScheme.surface)
+    var lastThemeKey by remember { mutableStateOf(themeKey) }
+    var revealFromColor by remember { mutableStateOf(colorScheme.surface) }
+    val revealProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(themeKey, reducedMotion) {
+        if (themeKey != lastThemeKey) {
+            revealFromColor = lastThemeKey.third
+            lastThemeKey = themeKey
+            if (reducedMotion) {
+                revealProgress.snapTo(1f)
+            } else {
+                revealProgress.snapTo(0f)
+                revealProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = DaymarkMotionTokens.specCelebration(reducedMotion = false),
+                )
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalDaymarkColors provides animatedSemanticColors,
         com.daymark.app.presentation.motion.LocalReducedMotion provides reducedMotion,
@@ -212,7 +248,33 @@ fun DaymarkTheme(
             colorScheme = animatedColorScheme,
             typography = DaymarkTypography,
             shapes = DaymarkShapes,
-            content = content,
-        )
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                content()
+                if (!reducedMotion && revealProgress.value < 1f) {
+                    val p = revealProgress.value.coerceIn(0f, 1f)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height * 0.35f)
+                        val maxRadius = hypot(size.width, size.height).coerceAtLeast(1f)
+                        val currentRadius = (maxRadius * p).coerceAtLeast(1f)
+                        val washAlpha = (1f - p) * 0.24f
+                        drawRect(color = revealFromColor.copy(alpha = washAlpha * 0.45f))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    revealFromColor.copy(alpha = washAlpha),
+                                    Color.Transparent,
+                                ),
+                                center = center,
+                                radius = currentRadius,
+                            ),
+                            center = center,
+                            radius = currentRadius,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
